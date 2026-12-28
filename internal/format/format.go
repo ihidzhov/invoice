@@ -44,7 +44,7 @@ func ValidLocale(code string) bool { _, ok := styles[code]; return ok }
 // Formatter carries the display preferences of a workspace.
 type Formatter struct {
 	Locale    string
-	DateStyle string // medium, short or iso
+	DateStyle string // mdy, dmy, medium, short or iso
 }
 
 func (f Formatter) style() style {
@@ -107,6 +107,12 @@ func (f Formatter) Date(value string) string {
 	date, err := time.Parse(time.DateOnly, value)
 	if err != nil || f.DateStyle == "iso" {
 		return value
+	}
+	switch f.DateStyle {
+	case "mdy":
+		return date.Format("01/02/2006")
+	case "dmy":
+		return date.Format("02/01/2006")
 	}
 	s := f.style()
 	if f.DateStyle == "short" {

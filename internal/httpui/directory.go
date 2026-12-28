@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/ihidzhov/invoice/internal/core"
 	"github.com/ihidzhov/invoice/internal/format"
@@ -129,11 +130,7 @@ func (s *Server) directorySave(d directory) handler {
 			if loadErr != nil {
 				return loadErr
 			}
-			for i := range fields {
-				if values, ok := r.PostForm[fields[i].Name]; ok {
-					fields[i].Value = values[0]
-				}
-			}
+			resubmit(r, fields)
 			return s.directoryRender(w, r, d, id, version, fields, err)
 		} else if err != nil {
 			return err
@@ -143,7 +140,7 @@ func (s *Server) directorySave(d directory) handler {
 			if err != nil {
 				return err
 			}
-			writeJSON(w, http.StatusOK, clientData{client.ID, client.Label(), client.Currency, client.Terms})
+			writeJSON(w, http.StatusOK, clientData{client.ID, client.Label(), client.Currency, client.Terms, client.TaxExempt})
 			return nil
 		}
 		message := "Record saved."
@@ -211,7 +208,7 @@ func (s *Server) clientList(r *http.Request, f core.Filter, fm format.Formatter)
 		Column{Label: "Client", Key: "company"}, Column{Label: "Contact", Key: "name"}, Column{Label: "Email", Key: "email"}, Column{Label: "Country", Key: "country"},
 		Column{Label: "Currency", Key: "currency"}, Column{Label: "Status", Key: "status"})
 	for _, c := range list.Rows {
-		t.Rows = append(t.Rows, TableRow{c.ID, c.DisplayName(), []Cell{{Text: c.DisplayName(), Href: "/clients/" + c.ID}, {Text: c.Name}, {Text: dash(c.Email)}, {Text: dash(c.Country)}, {Text: c.Currency}, {Status: activeState(c.Archived)}}})
+		t.Rows = append(t.Rows, TableRow{c.ID, c.DisplayName(), []Cell{{Text: c.DisplayName(), Href: "/clients/" + c.ID}, {Text: c.Name}, {Text: dash(c.Email)}, {Text: dash(c.BillingAddress.Country)}, {Text: c.Currency}, {Status: activeState(c.Archived)}}})
 	}
 	finish(&t, f, list, r)
 	return t, err
@@ -219,24 +216,32 @@ func (s *Server) clientList(r *http.Request, f core.Filter, fm format.Formatter)
 
 func (s *Server) clientCSV(r *http.Request, f core.Filter) ([][]string, map[int]bool, error) {
 	list, err := s.Service.Clients(r.Context(), f)
-	rows := [][]string{{"Client", "Contact", "Email", "Phone", "Country", "Billing address", "Tax ID", "VAT", "Currency", "Status"}}
+	rows := [][]string{{"Client", "Contact", "Email", "Phone", "Address line 1", "Address line 2", "City", "State", "ZIP Code", "Country", "EIN / Business Tax ID", "VAT / GST number", "Tax exempt", "Currency", "Status"}}
 	for _, c := range list.Rows {
-		rows = append(rows, []string{c.DisplayName(), c.Name, c.Email, c.Phone, c.Country, c.BillingAddress, c.TaxID, c.VAT, c.Currency, statusLabel(activeState(c.Archived))})
+		rows = append(rows, []string{c.DisplayName(), c.Name, c.Email, c.Phone, c.BillingAddress.Line1, c.BillingAddress.Line2, c.BillingAddress.City, c.BillingAddress.State, c.BillingAddress.PostalCode,
+			c.BillingAddress.Country, c.TaxID, c.VAT, yesNo(c.TaxExempt), c.Currency, statusLabel(activeState(c.Archived))})
 	}
 	return rows, nil, err
 }
 
 func clientForm(c core.Client) []Field {
-	return []Field{selectField("type", "Client type", c.Type, Option{"company", "Company"}, Option{"individual", "Individual"}), required(textField("name", "Contact name", c.Name)),
+	if c.ShippingAddress.Country == "" {
+		c.ShippingAddress.Country = c.BillingAddress.Country
+	}
+	fields := []Field{selectField("type", "Client type", c.Type, Option{"company", "Company"}, Option{"individual", "Individual"}), required(textField("name", "Contact name", c.Name)),
 		textField("company", "Company name", c.Company), typed("email", textField("email", "Email", c.Email)), typed("tel", textField("phone", "Phone", c.Phone)),
-		typed("url", textField("website", "Website", c.Website)), textField("country", "Country", c.Country), textField("taxId", "Tax identification number", c.TaxID),
-		textField("vat", "VAT number", c.VAT), currencyField(c.Currency), numberField("terms", "Payment terms (days)", strconv.Itoa(c.Terms), "max", "365", "step", "1"),
-		wide(area("billingAddress", "Billing address", c.BillingAddress)), wide(area("shippingAddress", "Shipping address", c.ShippingAddress)), wide(area("notes", "Notes", c.Notes))}
+		typed("url", textField("website", "Website", c.Website)), currencyField(c.Currency)}
+	fields = append(fields, termsFields("Payment terms", c.Terms)...)
+	fields = append(fields, addressFields("billing_", "Billing", c.BillingAddress)...)
+	fields = append(fields, addressFields("shipping_", "Shipping", c.ShippingAddress)...)
+	return append(fields, help("Do not enter a Social Security Number.", textField("taxId", "EIN / Business Tax ID", c.TaxID)), textField("vat", "VAT / GST number", c.VAT),
+		checkbox("showTaxIds", "Show tax identifiers on documents", c.ShowTaxIDs), checkbox("taxExempt", "Tax-exempt client", c.TaxExempt),
+		textField("exemption", "Exemption certificate number", c.Exemption), wide(area("notes", "Notes", c.Notes)))
 }
 
 func (s *Server) clientFields(r *http.Request) ([]Field, error) {
 	settings, _, err := s.preferences(r)
-	return clientForm(core.Client{Type: "company", Currency: settings.Currency, Terms: settings.Terms}), err
+	return clientForm(core.Client{Type: "company", Currency: settings.Currency, Terms: settings.Terms, BillingAddress: core.Address{Country: settings.Business.Address.Country}}), err
 }
 
 func (s *Server) clientLoad(r *http.Request, id string) ([]Field, int, string, error) {
@@ -246,16 +251,17 @@ func (s *Server) clientLoad(r *http.Request, id string) ([]Field, int, string, e
 
 func (s *Server) clientSave(r *http.Request, id string, version int) (string, error) {
 	v := r.PostFormValue
-	terms, err := strconv.Atoi(v("terms"))
-	if v("terms") == "" { // the short form in the editor leaves out terms and type
+	terms := readTerms(r)
+	if v("terms")+v("termsPreset") == "" { // the short form in the editor leaves out terms and type
 		settings, settingsErr := s.Service.Settings(r.Context())
-		terms, err = settings.Terms, settingsErr
+		if settingsErr != nil {
+			return "", settingsErr
+		}
+		terms = settings.Terms
 	}
-	if err != nil {
-		terms = -1
-	}
-	c := core.Client{ID: id, Version: version, Type: v("type"), Name: v("name"), Company: v("company"), Email: v("email"), Phone: v("phone"), Website: v("website"), Country: v("country"),
-		TaxID: v("taxId"), VAT: v("vat"), Currency: v("currency"), Terms: terms, BillingAddress: v("billingAddress"), ShippingAddress: v("shippingAddress"), Notes: v("notes")}
+	c := core.Client{ID: id, Version: version, Type: v("type"), Name: v("name"), Company: v("company"), Email: v("email"), Phone: v("phone"), Website: v("website"),
+		TaxID: v("taxId"), VAT: v("vat"), Currency: v("currency"), Terms: terms, BillingAddress: readAddress(r, "billing_"), ShippingAddress: readAddress(r, "shipping_"),
+		ShowTaxIDs: v("showTaxIds") != "", TaxExempt: v("taxExempt") != "", Exemption: v("exemption"), Notes: v("notes")}
 	if c.Type == "" {
 		if c.Type = "individual"; c.Company != "" {
 			c.Type = "company"
@@ -359,9 +365,10 @@ func (s *Server) clientDetail(w http.ResponseWriter, r *http.Request) error {
 		}
 		err = listErr
 	default:
-		view.Details = []Detail{{"Contact", c.Name, ""}, {"Type", c.Type, ""}, {"Email", c.Email, ""}, {"Phone", c.Phone, ""}, {"Website", c.Website, ""}, {"Country", c.Country, ""},
-			{"Billing address", c.BillingAddress, ""}, {"Shipping address", c.ShippingAddress, ""}, {"Tax identification", c.TaxID, ""}, {"VAT number", c.VAT, ""},
-			{"Default currency", c.Currency, ""}, {"Payment terms", strconv.Itoa(c.Terms) + " days", ""}, {"Notes", c.Notes, ""}}
+		view.Details = []Detail{{"Contact", c.Name, ""}, {"Type", c.Type, ""}, {"Email", c.Email, ""}, {"Phone", c.Phone, ""}, {"Website", c.Website, ""},
+			{"Billing address", strings.Join(c.BillingAddress.Lines("-"), ", "), ""}, {"Shipping address", strings.Join(c.ShippingAddress.Lines("-"), ", "), ""},
+			{"EIN / Business Tax ID", c.TaxID, ""}, {"VAT / GST number", c.VAT, ""}, {"Tax exempt", exemptLabel(c), ""},
+			{"Default currency", c.Currency, ""}, {"Payment terms", core.TermsLabel(c.Terms), ""}, {"Notes", c.Notes, ""}}
 		for _, amount := range balances {
 			view.Details = append(view.Details, Detail{"Outstanding · " + amount.Currency, f.Money(amount.Minor, amount.Currency), ""})
 		}
@@ -375,6 +382,20 @@ func (s *Server) clientDetail(w http.ResponseWriter, r *http.Request) error {
 		heading.Actions = append(heading.Actions, Button{Text: "New invoice", Href: "/invoices/new?client=" + id, Icon: "plus"})
 	}
 	return s.render(w, r, http.StatusOK, "client", &View{Active: "clients", Heading: heading, Data: view, Version: c.Version})
+}
+
+func yesNo(value bool) string {
+	if value {
+		return "Yes"
+	}
+	return "No"
+}
+
+func exemptLabel(c core.Client) string {
+	if c.TaxExempt && c.Exemption != "" {
+		return "Yes · " + c.Exemption
+	}
+	return yesNo(c.TaxExempt)
 }
 
 func capitalize(text string) string {
@@ -407,33 +428,39 @@ func (s *Server) productList(r *http.Request, f core.Filter, fm format.Formatter
 
 func (s *Server) productCSV(r *http.Request, f core.Filter) ([][]string, map[int]bool, error) {
 	list, err := s.Service.Products(r.Context(), f)
-	rows := [][]string{{"Item", "SKU", "Type", "Unit", "Unit price", "Currency", "Default tax %", "Description", "Status"}}
+	rows := [][]string{{"Item", "SKU", "Type", "Unit", "Unit price", "Currency", "Default tax", "Default tax %", "Description", "Status"}}
 	for _, p := range list.Rows {
-		rows = append(rows, []string{p.Name, p.SKU, p.Type, p.Unit, p.Price.String(), p.Currency, p.Tax.String(), p.Description, statusLabel(activeState(p.Archived))})
+		rows = append(rows, []string{p.Name, p.SKU, p.Type, p.Unit, p.Price.String(), p.Currency, p.TaxName, p.Tax.String(), p.Description, statusLabel(activeState(p.Archived))})
 	}
-	return rows, map[int]bool{4: true, 6: true}, err
+	return rows, map[int]bool{4: true, 7: true}, err
 }
 
-func productForm(p core.Product) []Field {
+func productForm(p core.Product, settings core.Settings) []Field {
+	choice, options := taxOptions(settings, p.TaxName, p.Tax.String(), true)
 	return []Field{required(textField("name", "Name", p.Name)), textField("sku", "SKU", p.SKU), selectField("type", "Type", p.Type, Option{"service", "Service"}, Option{"product", "Product"}),
 		required(textField("unit", "Unit", p.Unit)), numberField("price", "Price", p.Price.String()), currencyField(p.Currency),
-		numberField("tax", "Default tax rate (%)", p.Tax.String(), "max", "100"), wide(area("description", "Description", p.Description))}
+		selectField("taxName", "Default tax", choice, options...), numberField("tax", "Default tax rate (%)", p.Tax.String(), "max", "100"), wide(area("description", "Description", p.Description))}
 }
 
 func (s *Server) productFields(r *http.Request) ([]Field, error) {
 	settings, _, err := s.preferences(r)
-	return productForm(core.Product{Type: "service", Unit: "item", Currency: settings.Currency}), err
+	return productForm(core.Product{Type: "service", Unit: "item", Currency: settings.Currency}, settings), err
 }
 
 func (s *Server) productLoad(r *http.Request, id string) ([]Field, int, string, error) {
 	p, err := s.Service.Product(r.Context(), id)
-	return productForm(p), p.Version, p.Name, err
+	if err != nil {
+		return nil, 0, "", err
+	}
+	settings, _, err := s.preferences(r)
+	return productForm(p, settings), p.Version, p.Name, err
 }
 
 func (s *Server) productSave(r *http.Request, id string, version int) (string, error) {
 	v := r.PostFormValue
+	taxName, tax := readTax(v("taxName"), v("tax"))
 	return s.Service.SaveProduct(r.Context(), core.ProductInput{ID: id, Version: version, Type: v("type"), Name: v("name"), SKU: v("sku"), Description: v("description"), Unit: v("unit"),
-		Currency: v("currency"), Price: v("price"), Tax: v("tax")})
+		Currency: v("currency"), Price: v("price"), Tax: tax, TaxName: taxName})
 }
 
 func (s *Server) productDetail(w http.ResponseWriter, r *http.Request) error {
@@ -446,9 +473,16 @@ func (s *Server) productDetail(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.render(w, r, http.StatusOK, "detail", &View{Active: "products", Version: p.Version, Data: detailPage{Status: activeState(p.Archived), Details: []Detail{{"SKU", p.SKU, ""}, {"Type", p.Type, ""},
-		{"Unit", p.Unit, ""}, {"Price", f.Price(p.Price, p.Currency), ""}, {"Currency", p.Currency, ""}, {"Default tax", p.Tax.String() + "%", ""}, {"Description", p.Description, ""}}},
+		{"Unit", p.Unit, ""}, {"Price", f.Price(p.Price, p.Currency), ""}, {"Currency", p.Currency, ""}, {"Default tax", taxText(p), ""}, {"Description", p.Description, ""}}},
 		Heading: Heading{Title: p.Name, Back: &Button{Text: "Products & services", Href: "/products"},
 			Actions: []Button{{Text: "Edit catalog item", Href: "/products/" + p.ID + "/edit", Style: "primary"}, archiveButton("products", p.ID, "catalog item", p.Archived)}}})
+}
+
+func taxText(p core.Product) string {
+	if p.TaxName == "" {
+		return "Non-taxable"
+	}
+	return p.TaxName + " " + p.Tax.String() + "%"
 }
 
 // Payments

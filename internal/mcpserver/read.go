@@ -80,17 +80,30 @@ func paged[S, T any](list core.List[S], convert func(S) T) page[T] {
 // Results. Each type lists exactly what an AI client can see. Private notes,
 // bank details and logos are never included.
 
+// address is a postal address. The state is a two-letter code in the United
+// States and free text elsewhere.
+type address struct {
+	Line1      string `json:"line1,omitempty"`
+	Line2      string `json:"line2,omitempty"`
+	City       string `json:"city,omitempty"`
+	State      string `json:"state,omitempty" jsonschema:"US state code such as TX, or the region in other countries"`
+	PostalCode string `json:"postalCode,omitempty" jsonschema:"ZIP Code or postal code"`
+	Country    string `json:"country,omitempty" jsonschema:"country name, such as United States"`
+}
+
 type businessProfile struct {
-	Name     string `json:"name"`
-	Email    string `json:"email,omitempty"`
-	Phone    string `json:"phone,omitempty"`
-	Website  string `json:"website,omitempty"`
-	Address  string `json:"address,omitempty"`
-	TaxID    string `json:"taxId,omitempty"`
-	Currency string `json:"defaultCurrency"`
-	Terms    int    `json:"defaultPaymentTermsDays"`
-	Today    string `json:"today" jsonschema:"current date in the business timezone"`
-	TaxRates []rate `json:"taxRates"`
+	Name     string  `json:"name"`
+	Email    string  `json:"email,omitempty"`
+	Phone    string  `json:"phone,omitempty"`
+	Website  string  `json:"website,omitempty"`
+	DBA      string  `json:"dba,omitempty"`
+	Address  address `json:"address"`
+	TaxLabel string  `json:"taxLabel"`
+	TaxID    string  `json:"taxId,omitempty"`
+	Currency string  `json:"defaultCurrency"`
+	Terms    int     `json:"defaultPaymentTermsDays"`
+	Today    string  `json:"today" jsonschema:"current date in the business timezone"`
+	TaxRates []rate  `json:"taxRates"`
 }
 
 type rate struct {
@@ -117,9 +130,9 @@ type clientDetail struct {
 	Email           string   `json:"email,omitempty"`
 	Phone           string   `json:"phone,omitempty"`
 	Website         string   `json:"website,omitempty"`
-	Country         string   `json:"country,omitempty"`
-	BillingAddress  string   `json:"billingAddress,omitempty"`
-	ShippingAddress string   `json:"shippingAddress,omitempty"`
+	BillingAddress  address  `json:"billingAddress"`
+	ShippingAddress address  `json:"shippingAddress"`
+	TaxExempt       bool     `json:"taxExempt"`
 	TaxID           string   `json:"taxId,omitempty"`
 	VAT             string   `json:"vat,omitempty"`
 	Terms           int      `json:"paymentTermsDays"`
@@ -147,6 +160,7 @@ type line struct {
 	UnitPrice    string `json:"unitPrice"`
 	Discount     string `json:"discount,omitempty"`
 	DiscountKind string `json:"discountKind,omitempty" jsonschema:"percent or fixed amount"`
+	TaxName      string `json:"taxName,omitempty" jsonschema:"missing for non-taxable lines"`
 	TaxPercent   string `json:"taxPercent"`
 	Net          string `json:"net"`
 	Tax          string `json:"tax"`
@@ -157,6 +171,7 @@ type invoiceDetail struct {
 	documentSummary
 	PurchaseOrder string           `json:"purchaseOrder,omitempty"`
 	TaxMode       string           `json:"taxMode" jsonschema:"exclusive adds tax to prices, inclusive contains it"`
+	TaxExempt     bool             `json:"taxExempt" jsonschema:"no tax applies to the document, whatever the lines say"`
 	Items         []line           `json:"items"`
 	Subtotal      string           `json:"subtotal"`
 	DiscountTotal string           `json:"discountTotal"`
@@ -178,6 +193,7 @@ type productSummary struct {
 	Unit        string `json:"unit"`
 	Price       string `json:"price"`
 	Currency    string `json:"currency"`
+	TaxName     string `json:"taxName,omitempty"`
 	TaxPercent  string `json:"taxPercent"`
 	Archived    bool   `json:"archived"`
 }
@@ -243,7 +259,7 @@ func toPayment(p core.Payment) paymentSummary {
 }
 
 func toProduct(p core.Product) productSummary {
-	return productSummary{p.ID, p.Name, p.SKU, p.Type, p.Description, p.Unit, p.Price.String(), p.Currency, p.Tax.String(), p.Archived}
+	return productSummary{p.ID, p.Name, p.SKU, p.Type, p.Description, p.Unit, p.Price.String(), p.Currency, p.TaxName, p.Tax.String(), p.Archived}
 }
 
 func toExpense(e core.Expense) expenseSummary {
@@ -428,7 +444,7 @@ func registerReads(r *registry) {
 		}
 		today, err := s.Today(ctx)
 		b := settings.Business
-		out = businessProfile{b.Name, b.Email, b.Phone, b.Website, b.Address, b.TaxID, settings.Currency, settings.Terms, today, []rate{}}
+		out = businessProfile{b.Name, b.Email, b.Phone, b.Website, b.DBA, address(b.Address), settings.TaxLabel, b.TaxID, settings.Currency, settings.Terms, today, []rate{}}
 		for _, tax := range settings.Taxes {
 			out.TaxRates = append(out.TaxRates, rate{tax.Name, tax.Rate.String()})
 		}
@@ -459,7 +475,7 @@ func registerReads(r *registry) {
 			return out, err
 		}
 		open, err := s.ClientBalances(ctx, c.ID)
-		out = clientDetail{toClient(c), c.Type, c.Email, c.Phone, c.Website, c.Country, c.BillingAddress, c.ShippingAddress, c.TaxID, c.VAT, c.Terms, []amount{}}
+		out = clientDetail{toClient(c), c.Type, c.Email, c.Phone, c.Website, address(c.BillingAddress), address(c.ShippingAddress), c.TaxExempt, c.TaxID, c.VAT, c.Terms, []amount{}}
 		for _, value := range open {
 			out.Outstanding = append(out.Outstanding, amount{value.Currency, money.Major(value.Minor, value.Currency)})
 		}
@@ -504,15 +520,11 @@ func registerReads(r *registry) {
 			return out, err
 		}
 		value := func(minor int64) string { return money.Major(minor, d.Currency) }
-		var tax int64
-		for _, group := range d.Totals.Taxes {
-			tax += group.Tax
-		}
 		out = invoiceDetail{documentSummary: toDocument(core.DocumentRow{ID: d.ID, Number: d.Number, State: d.State, Status: d.Status, ClientID: d.ClientID, Client: d.Client.DisplayName(), Date: d.Date, Due: d.Due,
-			Currency: d.Currency, Total: d.Totals.Total, Balance: d.Balance}), PurchaseOrder: d.PO, TaxMode: d.TaxMode, Items: []line{}, Subtotal: value(d.Totals.Subtotal), DiscountTotal: value(d.Totals.Discount),
-			TaxTotal: value(tax), Shipping: value(d.Totals.Shipping), Paid: value(d.Paid), Credited: value(d.Credited), Notes: d.Notes, Version: d.Version, Payments: []paymentSummary{}}
+			Currency: d.Currency, Total: d.Totals.Total, Balance: d.Balance}), PurchaseOrder: d.PO, TaxMode: d.TaxMode, TaxExempt: d.TaxExempt, Items: []line{}, Subtotal: value(d.Totals.Subtotal), DiscountTotal: value(d.Totals.Discount),
+			TaxTotal: value(d.Totals.Tax), Shipping: value(d.Totals.Shipping), Paid: value(d.Paid), Credited: value(d.Credited), Notes: d.Notes, Version: d.Version, Payments: []paymentSummary{}}
 		for _, item := range d.Items {
-			entry := line{ProductID: item.ProductID, Description: item.Description, Quantity: item.Quantity.String(), Unit: item.Unit, UnitPrice: item.Price.String(), TaxPercent: item.TaxRate.String(),
+			entry := line{ProductID: item.ProductID, Description: item.Description, Quantity: item.Quantity.String(), Unit: item.Unit, UnitPrice: item.Price.String(), TaxName: item.TaxName, TaxPercent: item.TaxRate.String(),
 				Net: value(item.Totals.Net), Tax: value(item.Totals.Tax), Total: value(item.Totals.Total)}
 			if item.Discount != 0 {
 				entry.Discount, entry.DiscountKind = item.Discount.String(), item.DiscountKind
@@ -622,7 +634,7 @@ func registerReads(r *registry) {
 	read(r, "get_expense_report", "Read expenses by category for one currency.", func(ctx context.Context, s *core.Service, in reportInput) (reportResult, error) {
 		return report(ctx, s, "expenses", in)
 	})
-	read(r, "get_tax_summary", "Read sales tax by rate for one currency. This is not a tax return.", func(ctx context.Context, s *core.Service, in reportInput) (reportResult, error) {
+	read(r, "get_tax_summary", "Read taxed, non-taxable and tax-exempt sales by tax for one currency. This is not a tax return.", func(ctx context.Context, s *core.Service, in reportInput) (reportResult, error) {
 		return report(ctx, s, "tax", in)
 	})
 	read(r, "get_dashboard_summary", "Read paid, outstanding, overdue and expense totals for one currency. The default period is six months.", func(ctx context.Context, s *core.Service, in reportInput) (out dashboard, err error) {

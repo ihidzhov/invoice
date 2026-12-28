@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -14,23 +15,25 @@ import (
 // Client is a billing contact. It is also the snapshot format stored with
 // finalized documents.
 type Client struct {
-	ID              string `json:"id"`
-	Type            string `json:"type"`
-	Name            string `json:"name"`
-	Company         string `json:"company"`
-	Email           string `json:"email"`
-	Phone           string `json:"phone"`
-	Website         string `json:"website"`
-	BillingAddress  string `json:"billingAddress"`
-	ShippingAddress string `json:"shippingAddress"`
-	Country         string `json:"country"`
-	TaxID           string `json:"taxId"`
-	VAT             string `json:"vat"`
-	Currency        string `json:"currency"`
-	Terms           int    `json:"terms"`
-	Notes           string `json:"-"` // private, never part of a snapshot
-	Archived        bool   `json:"-"`
-	Version         int    `json:"-"`
+	ID              string  `json:"id"`
+	Type            string  `json:"type"`
+	Name            string  `json:"name"`
+	Company         string  `json:"company"`
+	Email           string  `json:"email"`
+	Phone           string  `json:"phone"`
+	Website         string  `json:"website"`
+	BillingAddress  Address `json:"billingAddress"`
+	ShippingAddress Address `json:"shippingAddress"`
+	TaxID           string  `json:"taxId"`
+	VAT             string  `json:"vat"`
+	Currency        string  `json:"currency"`
+	Terms           int     `json:"terms"`
+	ShowTaxIDs      bool    `json:"showTaxIds"` // print the identifiers on documents
+	TaxExempt       bool    `json:"taxExempt"`  // default for new documents
+	Exemption       string  `json:"exemption"`  // certificate number
+	Notes           string  `json:"-"`          // private, never part of a snapshot
+	Archived        bool    `json:"-"`
+	Version         int     `json:"-"`
 }
 
 // DisplayName is the company when there is one, otherwise the contact.
@@ -138,21 +141,50 @@ func runList[T any](ctx context.Context, q querier, l listQuery, f Filter, scan 
 	return out, err
 }
 
+const addressColumns = "line1, line2, city, state, postal_code, country"
+
 const clientSelect = `SELECT c.id, c.type, c.name, c.company, c.email, c.phone, c.website,
-	coalesce((SELECT address FROM client_addresses WHERE client_id = c.id AND kind = 'billing'), '') AS billing,
-	coalesce((SELECT address FROM client_addresses WHERE client_id = c.id AND kind = 'shipping'), '') AS shipping,
-	c.country, c.tax_id, c.vat, c.currency, c.terms, c.notes, c.archived, c.version,
+	coalesce(b.line1, ''), coalesce(b.line2, ''), coalesce(b.city, ''), coalesce(b.state, ''), coalesce(b.postal_code, ''), coalesce(b.country, '') AS country,
+	coalesce(s.line1, ''), coalesce(s.line2, ''), coalesce(s.city, ''), coalesce(s.state, ''), coalesce(s.postal_code, ''), coalesce(s.country, ''),
+	c.tax_id, c.vat, c.currency, c.terms, c.show_tax_ids, c.tax_exempt, c.exemption, c.notes, c.archived, c.version,
 	coalesce(nullif(c.company, ''), c.name) AS display
-	FROM clients c WHERE c.owner_id = ?`
+	FROM clients c LEFT JOIN client_addresses b ON b.client_id = c.id AND b.kind = 'billing'
+	LEFT JOIN client_addresses s ON s.client_id = c.id AND s.kind = 'shipping' WHERE c.owner_id = ?`
+
+func (a *Address) targets() []any {
+	return []any{&a.Line1, &a.Line2, &a.City, &a.State, &a.PostalCode, &a.Country}
+}
+
+func (a Address) values() []any {
+	return []any{a.Line1, a.Line2, a.City, a.State, a.PostalCode, a.Country}
+}
 
 func scanClient(r interface{ Scan(...any) error }) (c Client, err error) {
 	var display string
-	err = r.Scan(&c.ID, &c.Type, &c.Name, &c.Company, &c.Email, &c.Phone, &c.Website, &c.BillingAddress, &c.ShippingAddress,
-		&c.Country, &c.TaxID, &c.VAT, &c.Currency, &c.Terms, &c.Notes, &c.Archived, &c.Version, &display)
-	if errors.Is(err, sql.ErrNoRows) {
+	targets := append([]any{&c.ID, &c.Type, &c.Name, &c.Company, &c.Email, &c.Phone, &c.Website}, c.BillingAddress.targets()...)
+	targets = append(append(targets, c.ShippingAddress.targets()...), &c.TaxID, &c.VAT, &c.Currency, &c.Terms, &c.ShowTaxIDs, &c.TaxExempt, &c.Exemption, &c.Notes, &c.Archived, &c.Version, &display)
+	if err = r.Scan(targets...); errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return c, err
+}
+
+// decodeParties reads the frozen details of an issued document, including
+// those written before addresses and identifiers had their current form.
+func decodeParties(business, client string) (Business, Client, error) {
+	b := Business{ShowTaxID: true}
+	if err := json.Unmarshal([]byte(business), &b); err != nil {
+		return b, Client{}, err
+	}
+	c := struct {
+		Client
+		Country string `json:"country"`
+	}{Client: Client{ShowTaxIDs: true}}
+	err := json.Unmarshal([]byte(client), &c)
+	if c.BillingAddress.Country == "" {
+		c.BillingAddress.Country = c.Country
+	}
+	return b, c.Client, err
 }
 
 func loadClient(ctx context.Context, q querier, owner, id string) (Client, error) {
@@ -203,13 +235,16 @@ func (c *Client) clean() error {
 	c.Email = e.email("email", c.Email)
 	c.Phone = e.line("phone", "Phone", c.Phone, 60, false)
 	c.Website = e.website("website", c.Website)
-	c.Country = e.line("country", "Country", c.Country, 100, false)
-	c.TaxID = e.line("taxId", "Tax identification number", c.TaxID, 60, false)
-	c.VAT = e.line("vat", "VAT number", c.VAT, 60, false)
+	c.TaxID = e.identifier("taxId", "EIN / Business Tax ID", c.TaxID)
+	c.VAT = e.identifier("vat", "VAT / GST number", c.VAT)
+	c.Exemption = e.line("exemption", "Exemption certificate number", c.Exemption, 100, false)
 	c.Currency = e.choice("currency", "currency", c.Currency, money.Currencies...)
 	c.Terms = e.days("terms", "Payment terms", c.Terms)
-	c.BillingAddress = e.text("billingAddress", "Billing address", c.BillingAddress, 1000, false)
-	c.ShippingAddress = e.text("shippingAddress", "Shipping address", c.ShippingAddress, 1000, false)
+	c.BillingAddress = e.address("billing_", c.BillingAddress)
+	c.ShippingAddress = e.address("shipping_", c.ShippingAddress)
+	if c.ShippingAddress.Empty() {
+		c.ShippingAddress = Address{}
+	}
 	c.Notes = e.text("notes", "Notes", c.Notes, 5000, false)
 	return e.err()
 }
@@ -223,27 +258,27 @@ func (s *Service) SaveClient(ctx context.Context, c Client) (string, error) {
 		action := "updated"
 		if c.ID == "" {
 			action, c.ID = "created", newID()
-			if err := t.exec(`INSERT INTO clients (id, owner_id, type, name, company, email, phone, website, country, tax_id, vat, currency, terms, notes, created_at, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.ID, t.owner, c.Type, c.Name, c.Company, c.Email, c.Phone, c.Website, c.Country, c.TaxID, c.VAT,
-				c.Currency, c.Terms, c.Notes, t.stamp, t.stamp); err != nil {
+			if err := t.exec(`INSERT INTO clients (id, owner_id, type, name, company, email, phone, website, tax_id, vat, currency, terms, show_tax_ids, tax_exempt, exemption, notes, created_at, updated_at)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.ID, t.owner, c.Type, c.Name, c.Company, c.Email, c.Phone, c.Website, c.TaxID, c.VAT,
+				c.Currency, c.Terms, c.ShowTaxIDs, c.TaxExempt, c.Exemption, c.Notes, t.stamp, t.stamp); err != nil {
 				return err
 			}
 		} else {
 			if _, err := loadClient(t.ctx, t, t.owner, c.ID); err != nil {
 				return err
 			}
-			if err := t.execOne(errStale, `UPDATE clients SET type=?, name=?, company=?, email=?, phone=?, website=?, country=?, tax_id=?, vat=?, currency=?, terms=?, notes=?,
-				updated_at=?, version=version+1 WHERE id=? AND owner_id=? AND version=?`, c.Type, c.Name, c.Company, c.Email, c.Phone, c.Website, c.Country, c.TaxID, c.VAT,
-				c.Currency, c.Terms, c.Notes, t.stamp, c.ID, t.owner, c.Version); err != nil {
+			if err := t.execOne(errStale, `UPDATE clients SET type=?, name=?, company=?, email=?, phone=?, website=?, tax_id=?, vat=?, currency=?, terms=?, show_tax_ids=?, tax_exempt=?, exemption=?, notes=?,
+				updated_at=?, version=version+1 WHERE id=? AND owner_id=? AND version=?`, c.Type, c.Name, c.Company, c.Email, c.Phone, c.Website, c.TaxID, c.VAT,
+				c.Currency, c.Terms, c.ShowTaxIDs, c.TaxExempt, c.Exemption, c.Notes, t.stamp, c.ID, t.owner, c.Version); err != nil {
 				return err
 			}
 		}
-		for kind, address := range map[string]string{"billing": c.BillingAddress, "shipping": c.ShippingAddress} {
+		for kind, address := range map[string]Address{"billing": c.BillingAddress, "shipping": c.ShippingAddress} {
 			if err := t.exec("DELETE FROM client_addresses WHERE client_id = ? AND kind = ?", c.ID, kind); err != nil {
 				return err
 			}
-			if address != "" {
-				if err := t.exec("INSERT INTO client_addresses VALUES (?,?,?)", c.ID, kind, address); err != nil {
+			if address != (Address{}) {
+				if err := t.exec("INSERT INTO client_addresses (client_id, kind, "+addressColumns+") VALUES (?,?,?,?,?,?,?,?)", append([]any{c.ID, kind}, address.values()...)...); err != nil {
 					return err
 				}
 			}

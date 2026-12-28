@@ -171,9 +171,9 @@ func (s *Service) OwnerID(ctx context.Context) (string, error) {
 	}
 	err = nil
 	run("INSERT INTO owners VALUES (?, 'Local owner', ?)", id, stamp)
-	run("INSERT INTO business_profiles (owner_id, updated_at) VALUES (?, ?)", id, stamp)
+	run("INSERT INTO business_profiles (owner_id, country, updated_at) VALUES (?, ?, ?)", id, UnitedStates, stamp)
 	run("INSERT INTO mcp_permissions (owner_id) VALUES (?)", id)
-	for i, name := range []string{"Bank transfer", "Card", "Cash", "Check"} {
+	for i, name := range []string{"Cash", "Check", "ACH", "Wire Transfer", "Credit Card", "Debit Card", "PayPal", "Venmo", "Zelle", "Other"} {
 		run("INSERT INTO payment_methods VALUES (?, ?, ?)", id, i, name)
 	}
 	for i, name := range []string{"Software", "Office", "Travel", "Contractors", "Marketing", "Other"} {

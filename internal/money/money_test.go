@@ -66,7 +66,7 @@ func TestCalculateLine(t *testing.T) {
 		{"inclusive rounding", "EUR", Inclusive, Line{Quantity: d("1"), Price: d("0.05"), TaxRate: d("20")}, LineTotals{5, 0, 4, 1, 5}},
 	}
 	for _, c := range cases {
-		got, err := Calculate(c.currency, c.mode, []Line{c.line}, 0)
+		got, err := Calculate(Order{Currency: c.currency, TaxMode: c.mode, Lines: []Line{c.line}})
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		} else if got.Lines[0] != c.want {
@@ -76,19 +76,19 @@ func TestCalculateLine(t *testing.T) {
 }
 
 func TestCalculateDocument(t *testing.T) {
-	got, err := Calculate("USD", Exclusive, []Line{
+	got, err := Calculate(Order{Currency: "USD", TaxMode: Exclusive, Shipping: Shipping{Amount: d("4.99")}, Lines: []Line{
 		{Quantity: d("1"), Price: d("10"), TaxRate: d("20")},
 		{Quantity: d("1"), Price: d("10"), TaxRate: d("5")},
 		{Quantity: d("2"), Price: d("10"), TaxRate: d("20"), Discount: d("10")},
 		{Quantity: d("1"), Price: d("7")},
-	}, d("4.99"))
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Subtotal != 4700 || got.Discount != 200 || got.Tax != 610 || got.Shipping != 499 || got.Total != 5609 {
 		t.Errorf("unexpected totals %+v", got)
 	}
-	want := []TaxTotal{{d("5"), 1000, 50}, {d("20"), 2800, 560}}
+	want := []TaxTotal{{"", d("5"), 1000, 50}, {"", d("20"), 2800, 560}}
 	if len(got.Taxes) != 2 || got.Taxes[0] != want[0] || got.Taxes[1] != want[1] {
 		t.Errorf("taxes %+v, want %+v", got.Taxes, want)
 	}
@@ -101,7 +101,7 @@ func TestLinesAlwaysReconcile(t *testing.T) {
 		for i := int64(1); i <= 200; i++ {
 			lines = append(lines, Line{Quantity: Decimal(i * 333_333), Price: Decimal(i * 7_777_777), Discount: Decimal(i * 123_456), TaxRate: Decimal((i % 5) * 4_375_000)})
 		}
-		got, err := Calculate("USD", mode, lines, d("3.335"))
+		got, err := Calculate(Order{Currency: "USD", TaxMode: mode, Lines: lines, Shipping: Shipping{d("3.335"), "Sales Tax", d("8.25")}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +115,11 @@ func TestLinesAlwaysReconcile(t *testing.T) {
 		for _, group := range got.Taxes {
 			byRate += group.Tax
 		}
-		if sum+got.Shipping != got.Total || tax != got.Tax || byRate != got.Tax {
+		shipping := got.Shipping
+		if tax += got.ShippingTax; mode == Exclusive {
+			shipping += got.ShippingTax
+		}
+		if sum+shipping != got.Total || tax != got.Tax || byRate != got.Tax {
 			t.Errorf("%s: totals do not reconcile", mode)
 		}
 	}
@@ -129,7 +133,7 @@ func TestCalculateRejects(t *testing.T) {
 		"overflow":                  {Quantity: MaxDecimal, Price: MaxDecimal},
 		"unknown discount kind":     {Quantity: d("1"), Price: d("1"), DiscountKind: "other"},
 	} {
-		_, err := Calculate("USD", Exclusive, []Line{line}, 0)
+		_, err := Calculate(Order{Currency: "USD", TaxMode: Exclusive, Lines: []Line{line}})
 		var lineError *LineError
 		if !errors.As(err, &lineError) {
 			t.Errorf("%s: got %v", name, err)
@@ -140,5 +144,33 @@ func TestCalculateRejects(t *testing.T) {
 func TestProrate(t *testing.T) {
 	if got := Prorate(d("10"), d("1"), d("3")); got.String() != "3.333333" {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestNamedTaxesShippingAndExemption(t *testing.T) {
+	order := Order{Currency: "USD", TaxMode: Exclusive, Shipping: Shipping{d("10"), "Sales Tax", d("8.25")}, Lines: []Line{
+		{Quantity: d("1"), Price: d("100"), TaxName: "Sales Tax", TaxRate: d("8.25")},
+		{Quantity: d("1"), Price: d("50"), TaxName: "City Tax", TaxRate: d("8.25")},
+		{Quantity: d("1"), Price: d("20")},
+	}}
+	got, err := Calculate(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 0.825 of shipping tax rounds to 83 cents.
+	want := []TaxTotal{{"City Tax", d("8.25"), 5000, 413}, {"Sales Tax", d("8.25"), 11000, 908}}
+	if len(got.Taxes) != 2 || got.Taxes[0] != want[0] || got.Taxes[1] != want[1] {
+		t.Errorf("taxes %+v, want %+v", got.Taxes, want)
+	}
+	if got.Tax != 1321 || got.ShippingTax != 83 || got.Shipping != 1000 || got.Total != 19321 {
+		t.Errorf("totals %+v", got)
+	}
+	order.TaxMode = Inclusive
+	if got, _ = Calculate(order); got.Total != 18000 || got.ShippingTax != 76 {
+		t.Errorf("inclusive totals %+v", got)
+	}
+	order.TaxMode, order.Exempt = Exclusive, true
+	if got, _ = Calculate(order); got.Tax != 0 || got.Total != 18000 || len(got.Taxes) != 0 {
+		t.Errorf("exempt totals %+v", got)
 	}
 }

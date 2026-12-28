@@ -71,8 +71,26 @@ func labelled(label, value string) string {
 }
 
 func parties(b core.Business, c core.Client, title string) (Party, Party) {
-	return party("From", b.Name, b.Address, b.Email, b.Phone, b.Website, labelled("Tax ID", b.TaxID)),
-		party(title, c.DisplayName(), c.BillingAddress, c.Country, c.Email, labelled("Tax ID", c.TaxID), labelled("VAT", c.VAT))
+	// Both countries appear only when they differ.
+	sender, receiver := b.Address.Lines(c.BillingAddress.Country), c.BillingAddress.Lines(b.Address.Country)
+	from := append(sender, b.Email, b.Phone, b.Website)
+	if b.ShowLegalName && b.DisplayName() != b.Name {
+		from = append([]string{b.Name}, from...)
+	}
+	if b.ShowTaxID {
+		from = append(from, labelled("Tax ID", b.TaxID))
+	}
+	if b.ShowSalesTaxID {
+		from = append(from, labelled("Sales tax registration", b.SalesTaxID))
+	}
+	to := append(receiver, c.Email)
+	if c.Company != "" && c.Name != c.Company {
+		to = append([]string{c.Name}, to...)
+	}
+	if c.ShowTaxIDs {
+		to = append(to, labelled("Tax ID", c.TaxID), labelled("VAT", c.VAT))
+	}
+	return party("From", b.DisplayName(), from...), party(title, c.DisplayName(), to...)
 }
 
 func notes(pairs ...Pair) (out []Pair) {
@@ -92,11 +110,14 @@ func Summary(d core.Document, f format.Formatter) []SummaryRow {
 		rows = append(rows, SummaryRow{Label: "Discounts", Value: value(-d.Totals.Discount)})
 	}
 	for _, tax := range d.Totals.Taxes {
-		label := "Tax " + tax.Rate.String() + "%"
+		label := tax.Name + " " + tax.Rate.String() + "%"
 		if d.TaxMode == money.Inclusive {
 			label += " included"
 		}
 		rows = append(rows, SummaryRow{Label: label, Value: value(tax.Tax)})
+	}
+	if d.TaxExempt {
+		rows = append(rows, SummaryRow{Label: "Tax exempt", Value: value(0)})
 	}
 	if d.Totals.Shipping != 0 {
 		rows = append(rows, SummaryRow{Label: "Shipping", Value: value(d.Totals.Shipping)})
@@ -114,6 +135,17 @@ func Summary(d core.Document, f format.Formatter) []SummaryRow {
 	return rows
 }
 
+// Tax describes the tax treatment of one line.
+func Tax(d core.Document, item core.Item) string {
+	if d.TaxExempt {
+		return "Exempt"
+	}
+	if item.TaxName == "" {
+		return "—"
+	}
+	return item.TaxRate.String() + "%"
+}
+
 // Discount describes a line discount in its own unit.
 func Discount(line money.Line, currency string, f format.Formatter) string {
 	switch {
@@ -126,7 +158,7 @@ func Discount(line money.Line, currency string, f format.Formatter) string {
 }
 
 func FromDocument(d core.Document, f format.Formatter) Paper {
-	p := Paper{Theme: strings.ToLower(d.Template), Accent: d.Accent, LogoID: d.Business.LogoID, Letter: d.Paper == "Letter", Business: d.Business.Name, Heading: d.Kind.Title(), Number: d.Number}
+	p := Paper{Theme: strings.ToLower(d.Template), Accent: d.Accent, LogoID: d.Business.LogoID, Letter: d.Paper == "Letter", Business: d.Business.DisplayName(), Heading: d.Kind.Title(), Number: d.Number}
 	switch {
 	case d.Number == "":
 		p.Number = "Draft"
@@ -140,6 +172,9 @@ func FromDocument(d core.Document, f format.Formatter) Paper {
 	switch d.Kind {
 	case core.Invoices:
 		p.Meta = append(p.Meta, Pair{"Due date", f.Date(d.Due)})
+		if core.AddDays(d.Date, d.Terms) == d.Due {
+			p.Meta = append(p.Meta, Pair{"Terms", core.TermsLabel(d.Terms)})
+		}
 	case core.Quotes:
 		p.Meta = append(p.Meta, Pair{"Valid until", f.Date(d.Due)})
 	}
@@ -147,14 +182,17 @@ func FromDocument(d core.Document, f format.Formatter) Paper {
 	for _, item := range d.Items {
 		chunks := splitDescription(item.Description)
 		row := Row{Text: chunks[0], Rest: chunks[1:], Quantity: strings.TrimSpace(item.Quantity.String() + " " + item.Unit), Price: f.Price(item.Price, d.Currency),
-			Discount: Discount(item.Line, d.Currency, f), Tax: item.TaxRate.String() + "%", Amount: f.Money(item.Totals.Total, d.Currency)}
+			Discount: Discount(item.Line, d.Currency, f), Tax: Tax(d, item), Amount: f.Money(item.Totals.Total, d.Currency)}
 		if first, _, _ := strings.Cut(item.Description, "\n"); item.ProductName != first {
 			row.Product = item.ProductName
 		}
 		p.Items = append(p.Items, row)
 	}
 	p.Summary = Summary(d, f)
-	p.Notes = notes(Pair{"Notes", d.Notes}, Pair{"Terms and conditions", d.Conditions})
+	if d.TaxExempt && d.Client.Exemption != "" {
+		p.Notes = []Pair{{"Tax exemption", "Certificate " + d.Client.Exemption}}
+	}
+	p.Notes = append(p.Notes, notes(Pair{"Notes", d.Notes}, Pair{"Terms and conditions", d.Conditions})...)
 	if d.Kind != core.Credits {
 		p.Notes = append(p.Notes, notes(Pair{"Payment instructions", d.Instructions}, Pair{"Bank details", d.Bank})...)
 	}
@@ -162,7 +200,7 @@ func FromDocument(d core.Document, f format.Formatter) Paper {
 }
 
 func FromReceipt(r core.Receipt, f format.Formatter) Paper {
-	p := Paper{Theme: strings.ToLower(r.Template), Accent: r.Accent, LogoID: r.Business.LogoID, Letter: r.Paper == "Letter", Receipt: true, Business: r.Business.Name,
+	p := Paper{Theme: strings.ToLower(r.Template), Accent: r.Accent, LogoID: r.Business.LogoID, Letter: r.Paper == "Letter", Receipt: true, Business: r.Business.DisplayName(),
 		Heading: core.Receipts.Title(), Number: r.Number}
 	if r.State == "void" {
 		p.Number += " · Void"

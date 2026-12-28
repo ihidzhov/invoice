@@ -51,7 +51,8 @@ type Document struct {
 	ID, Number, State, ClientID, Date, Due                      string
 	Terms                                                       int
 	PO, Currency, Template, Paper, Accent, TaxMode              string
-	Shipping                                                    money.Decimal
+	Shipping                                                    money.Shipping
+	TaxExempt                                                   bool
 	Notes, Conditions, Instructions, Bank, LogoID               string
 	Version                                                     int
 	InvoiceID, InvoiceNumber, SourceQuoteID, ConvertedInvoiceID string
@@ -79,7 +80,7 @@ func (d Document) lines() []money.Line {
 }
 
 func (d *Document) calculate() error {
-	totals, err := money.Calculate(d.Currency, d.TaxMode, d.lines(), d.Shipping)
+	totals, err := money.Calculate(money.Order{Currency: d.Currency, TaxMode: d.TaxMode, Lines: d.lines(), Shipping: d.Shipping, Exempt: d.TaxExempt})
 	if err != nil {
 		return err
 	}
@@ -125,20 +126,20 @@ func loadDocument(ctx context.Context, q querier, owner string, kind Kind, id, t
 		due, link = "'', 0", "'', '', invoice_id, (SELECT number FROM invoices WHERE id = d.invoice_id)"
 	}
 	var business, client string
-	err := q.QueryRowContext(ctx, `SELECT number, state, client_id, issue_date, `+due+`, po, currency, template, paper, accent, tax_mode, shipping_micro,
+	err := q.QueryRowContext(ctx, `SELECT number, state, client_id, issue_date, `+due+`, po, currency, template, paper, accent, tax_mode, shipping_micro, shipping_tax_name, shipping_tax_micro, tax_exempt,
 		notes, conditions, instructions, bank, coalesce(logo_id, ''), version, business_json, client_json, `+link+
 		` FROM `+kind.table()+` d WHERE id = ? AND owner_id = ?`, id, owner).
-		Scan(&d.Number, &d.State, &d.ClientID, &d.Date, &d.Due, &d.Terms, &d.PO, &d.Currency, &d.Template, &d.Paper, &d.Accent, &d.TaxMode, &d.Shipping,
+		Scan(&d.Number, &d.State, &d.ClientID, &d.Date, &d.Due, &d.Terms, &d.PO, &d.Currency, &d.Template, &d.Paper, &d.Accent, &d.TaxMode, &d.Shipping.Amount, &d.Shipping.TaxName, &d.Shipping.TaxRate, &d.TaxExempt,
 			&d.Notes, &d.Conditions, &d.Instructions, &d.Bank, &d.LogoID, &d.Version, &business, &client, &d.SourceQuoteID, &d.ConvertedInvoiceID, &d.InvoiceID, &d.InvoiceNumber)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	} else if err != nil {
 		return d, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT coalesce(product_id, ''), product_name, description, quantity_micro, unit, price_micro, discount_kind, discount_micro, tax_micro
+	rows, err := q.QueryContext(ctx, `SELECT coalesce(product_id, ''), product_name, description, quantity_micro, unit, price_micro, discount_kind, discount_micro, tax_name, tax_micro
 		FROM `+kind.items()+` WHERE document_id = ? ORDER BY position`, id)
 	d.Items, err = collect(rows, err, func(r *sql.Rows) (i Item, err error) {
-		err = r.Scan(&i.ProductID, &i.ProductName, &i.Description, &i.Quantity, &i.Unit, &i.Price, &i.DiscountKind, &i.Discount, &i.TaxRate)
+		err = r.Scan(&i.ProductID, &i.ProductName, &i.Description, &i.Quantity, &i.Unit, &i.Price, &i.DiscountKind, &i.Discount, &i.TaxName, &i.TaxRate)
 		return i, err
 	})
 	if err != nil {
@@ -149,8 +150,8 @@ func loadDocument(ctx context.Context, q querier, owner string, kind Kind, id, t
 	}
 	if d.State == "draft" {
 		err = d.fillParties(ctx, q, owner)
-	} else if err = json.Unmarshal([]byte(business), &d.Business); err == nil {
-		err = json.Unmarshal([]byte(client), &d.Client)
+	} else {
+		d.Business, d.Client, err = decodeParties(business, client)
 	}
 	if err != nil {
 		return d, err
@@ -178,10 +179,7 @@ func (d *Document) fillParties(ctx context.Context, q querier, owner string) (er
 			return err
 		}
 		if business != "" {
-			if err := json.Unmarshal([]byte(business), &d.Business); err != nil {
-				return err
-			}
-			if err := json.Unmarshal([]byte(client), &d.Client); err != nil {
+			if d.Business, d.Client, err = decodeParties(business, client); err != nil {
 				return err
 			}
 		}
@@ -217,6 +215,7 @@ func (s *Service) Document(ctx context.Context, kind Kind, id string) (Document,
 // absent: they are always calculated here.
 type ItemInput struct {
 	ProductID, Description, Quantity, Unit, Price, DiscountKind, Discount, Tax string
+	TaxName                                                                    string // empty with a zero rate means non-taxable
 }
 
 type DocumentInput struct {
@@ -225,7 +224,8 @@ type DocumentInput struct {
 	Number, ClientID, InvoiceID, Date, Due        string
 	Terms                                         int
 	PO, Currency, Template, Paper, TaxMode        string
-	Shipping                                      string
+	Shipping, ShippingTaxName, ShippingTax        string
+	TaxExempt                                     bool
 	Notes, Conditions, Instructions, Bank, LogoID string
 	Items                                         []ItemInput
 }
@@ -236,7 +236,7 @@ const maxItems = 500
 // fields are tolerated so that the editor can show a preview while typing.
 func build(ctx context.Context, q querier, owner string, kind Kind, in DocumentInput, prefs Preferences, lenient bool) (Document, error) {
 	e := &ValidationError{}
-	d := Document{Kind: kind, ID: in.ID, Version: in.Version, State: "draft", ClientID: in.ClientID, InvoiceID: in.InvoiceID, LogoID: in.LogoID, Accent: prefs.DocumentAccent}
+	d := Document{Kind: kind, ID: in.ID, Version: in.Version, State: "draft", ClientID: in.ClientID, InvoiceID: in.InvoiceID, LogoID: in.LogoID, Accent: prefs.DocumentAccent, TaxExempt: in.TaxExempt}
 	d.Number = e.line("number", kind.Title()+" number", in.Number, 60, false)
 	d.Date = e.date("date", "Issue date", in.Date)
 	d.PO = e.line("po", "Purchase order number", in.PO, 100, false)
@@ -244,7 +244,8 @@ func build(ctx context.Context, q querier, owner string, kind Kind, in DocumentI
 	d.Template = e.choice("template", "document template", in.Template, Templates...)
 	d.Paper = e.choice("paper", "paper size", in.Paper, Papers...)
 	d.TaxMode = e.choice("taxMode", "tax mode", in.TaxMode, money.Exclusive, money.Inclusive)
-	d.Shipping = e.decimal("shipping", "Shipping", orZero(in.Shipping))
+	d.Shipping.Amount = e.decimal("shipping", "Shipping", orZero(in.Shipping))
+	d.Shipping.TaxName, d.Shipping.TaxRate = e.tax("shippingTax", "Shipping tax", in.ShippingTaxName, in.ShippingTax, prefs.TaxLabel)
 	d.Notes = e.text("notes", "Notes", in.Notes, 10000, false)
 	d.Conditions = e.text("conditions", "Terms and conditions", in.Conditions, 20000, false)
 	d.Instructions = e.text("instructions", "Payment instructions", in.Instructions, 10000, false)
@@ -280,7 +281,7 @@ func build(ctx context.Context, q querier, owner string, kind Kind, in DocumentI
 			item.DiscountKind = money.Percent
 		}
 		item.Discount = e.decimal(name("discount"), label("discount"), orZero(row.Discount))
-		item.TaxRate = e.percent(name("tax"), label("tax"), orZero(row.Tax))
+		item.TaxName, item.TaxRate = e.tax(name("tax"), label("tax"), row.TaxName, row.Tax, prefs.TaxLabel)
 		if item.ProductID != "" {
 			product, err := scanProduct(q.QueryRowContext(ctx, productSelect+" AND id = ?", owner, item.ProductID))
 			if errors.Is(err, ErrNotFound) {
@@ -337,8 +338,8 @@ func (d *Document) linkParties(ctx context.Context, q querier, owner string, e *
 			return nil
 		}
 		// These always follow the original, whatever the form submitted.
-		if d.Currency != original.Currency || d.TaxMode != original.TaxMode {
-			d.Currency, d.TaxMode = original.Currency, original.TaxMode
+		if d.Currency != original.Currency || d.TaxMode != original.TaxMode || d.TaxExempt != original.TaxExempt {
+			d.Currency, d.TaxMode, d.TaxExempt = original.Currency, original.TaxMode, original.TaxExempt
 			if err := d.calculate(); err != nil {
 				e.add("items", "%v", err)
 			}
@@ -384,30 +385,34 @@ func (s *Service) NewInput(ctx context.Context, kind Kind, clientID, invoiceID s
 	if clientID != "" {
 		if client, err := s.Client(ctx, clientID); err == nil && !client.Archived {
 			in.ClientID, in.Currency, in.Terms, in.Due = client.ID, client.Currency, client.Terms, AddDays(in.Date, client.Terms)
+			in.TaxExempt = client.TaxExempt
 		}
 	}
 	if kind == Credits && invoiceID != "" {
 		if original, err := s.Document(ctx, Invoices, invoiceID); err == nil && original.Posted() {
 			credit := original.Input()
-			in.InvoiceID, in.Currency, in.TaxMode, in.Shipping, in.Items = original.ID, original.Currency, original.TaxMode, credit.Shipping, credit.Items
+			in.InvoiceID, in.Currency, in.TaxMode, in.TaxExempt, in.Items = original.ID, original.Currency, original.TaxMode, original.TaxExempt, credit.Items
+			in.Shipping, in.ShippingTaxName, in.ShippingTax = credit.Shipping, credit.ShippingTaxName, credit.ShippingTax
 		}
 	}
 	return in, nil
 }
 
 func (p Preferences) newInput(today string) DocumentInput {
+	shippingTax, shippingRate := SplitTax(p.ShippingTax)
 	return DocumentInput{Date: today, Due: AddDays(today, p.Terms), Terms: p.Terms, Currency: p.Currency, Template: p.Template, Paper: p.Paper, TaxMode: p.TaxMode,
-		Shipping: "0", Notes: p.Notes, Conditions: p.Conditions, Instructions: p.Instructions, Bank: p.Bank,
+		Shipping: "0", ShippingTaxName: shippingTax, ShippingTax: orZero(shippingRate), Notes: p.Notes, Conditions: p.Conditions, Instructions: p.Instructions, Bank: p.Bank,
 		Items: []ItemInput{{Quantity: "1", Unit: "item", Price: "0", DiscountKind: money.Percent, Discount: "0", Tax: "0"}}}
 }
 
 // Input converts a stored document back to editable values.
 func (d Document) Input() DocumentInput {
 	in := DocumentInput{ID: d.ID, Version: d.Version, Number: d.Number, ClientID: d.ClientID, InvoiceID: d.InvoiceID, Date: d.Date, Due: d.Due, Terms: d.Terms,
-		PO: d.PO, Currency: d.Currency, Template: d.Template, Paper: d.Paper, TaxMode: d.TaxMode, Shipping: d.Shipping.String(),
+		PO: d.PO, Currency: d.Currency, Template: d.Template, Paper: d.Paper, TaxMode: d.TaxMode, Shipping: d.Shipping.Amount.String(),
+		ShippingTaxName: d.Shipping.TaxName, ShippingTax: d.Shipping.TaxRate.String(), TaxExempt: d.TaxExempt,
 		Notes: d.Notes, Conditions: d.Conditions, Instructions: d.Instructions, Bank: d.Bank, LogoID: d.LogoID}
 	for _, item := range d.Items {
-		in.Items = append(in.Items, ItemInput{item.ProductID, item.Description, item.Quantity.String(), item.Unit, item.Price.String(), item.DiscountKind, item.Discount.String(), item.TaxRate.String()})
+		in.Items = append(in.Items, ItemInput{item.ProductID, item.Description, item.Quantity.String(), item.Unit, item.Price.String(), item.DiscountKind, item.Discount.String(), item.TaxRate.String(), item.TaxName})
 	}
 	return in
 }
@@ -447,9 +452,9 @@ func (t *tx) saveDraft(kind Kind, in DocumentInput, sourceQuoteID string) (strin
 			return "", invalid("number", "This document number is already in use.")
 		}
 	}
-	columns := []string{"number", "client_id", "issue_date", "po", "currency", "template", "paper", "tax_mode", "shipping_micro", "notes", "conditions", "instructions", "bank",
+	columns := []string{"number", "client_id", "issue_date", "po", "currency", "template", "paper", "tax_mode", "shipping_micro", "shipping_tax_name", "shipping_tax_micro", "shipping_tax", "tax_exempt", "notes", "conditions", "instructions", "bank",
 		"logo_id", "subtotal", "discount", "tax", "shipping", "total", "updated_at"}
-	values := []any{d.Number, d.ClientID, d.Date, d.PO, d.Currency, d.Template, d.Paper, d.TaxMode, d.Shipping, d.Notes, d.Conditions, d.Instructions, d.Bank,
+	values := []any{d.Number, d.ClientID, d.Date, d.PO, d.Currency, d.Template, d.Paper, d.TaxMode, d.Shipping.Amount, d.Shipping.TaxName, d.Shipping.TaxRate, d.Totals.ShippingTax, d.TaxExempt, d.Notes, d.Conditions, d.Instructions, d.Bank,
 		nullable(d.LogoID), d.Totals.Subtotal, d.Totals.Discount, d.Totals.Tax, d.Totals.Shipping, d.Totals.Total, t.stamp}
 	if kind == Credits {
 		columns, values = append(columns, "invoice_id"), append(values, d.InvoiceID)
@@ -483,9 +488,9 @@ func (t *tx) saveDraft(kind Kind, in DocumentInput, sourceQuoteID string) (strin
 		return "", err
 	}
 	for i, item := range d.Items {
-		if err := t.exec("INSERT INTO "+kind.items()+" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", d.ID, i, nullable(item.ProductID), item.ProductName, item.Description,
+		if err := t.exec("INSERT INTO "+kind.items()+" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", d.ID, i, nullable(item.ProductID), item.ProductName, item.Description,
 			item.Quantity, item.Unit, item.Price, item.DiscountKind, item.Discount, item.TaxRate,
-			item.Totals.Gross, item.Totals.Discount, item.Totals.Net, item.Totals.Tax, item.Totals.Total); err != nil {
+			item.Totals.Gross, item.Totals.Discount, item.Totals.Net, item.Totals.Tax, item.Totals.Total, item.TaxName); err != nil {
 			return "", err
 		}
 	}

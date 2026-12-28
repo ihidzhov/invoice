@@ -91,7 +91,7 @@ func (v *View) finish(s *Server, r *http.Request, settings core.Settings) {
 	if v.Theme == "system" {
 		v.Theme = "light" // theme.js switches before the first paint
 	}
-	if v.Business = settings.Business.Name; v.Business == "" {
+	if v.Business = settings.Business.DisplayName(); v.Business == "" {
 		v.Business = "My business"
 	}
 	for i, word := range strings.Fields(v.Business) {
@@ -149,7 +149,8 @@ func (s *Server) parseTemplates() (map[string]*template.Template, error) {
 			}
 			return template.HTMLAttr(out.String())
 		},
-		"inc": func(n int) int { return n + 1 },
+		"countries": func() []string { return core.Countries },
+		"inc":       func(n int) int { return n + 1 },
 		"dict": func(pairs ...any) map[string]any {
 			out := map[string]any{}
 			for i := 0; i+1 < len(pairs); i += 2 {
@@ -236,7 +237,7 @@ func labelledPairs(values [][2]string) []Option {
 	return out
 }
 
-var paperOptions = []Option{{"A4", "A4"}, {"Letter", "US Letter"}}
+var paperOptions = []Option{{"Letter", "US Letter"}, {"A4", "A4"}}
 
 func currencyField(value string) Field {
 	return selectField("currency", "Currency", value, plain(money.Currencies...)...)

@@ -18,6 +18,8 @@ type LineView struct {
 	Index    string // position, or __i__ in the template for new rows
 	Number   string
 	Item     core.ItemInput
+	Tax      string // selected tax choice
+	Taxes    []Option
 	Products []Option
 	Total    string
 	First    bool
@@ -35,10 +37,9 @@ type editorView struct {
 	Clients                                                []Option
 	Invoice                                                *Field
 	Fields, Notes                                          []Field
-	Shipping                                               Field
+	Shipping                                               []Field
 	Lines                                                  []LineView
 	Blank                                                  LineView
-	Taxes                                                  []Option
 	Summary                                                []document.SummaryRow
 	Paper                                                  document.Paper
 	Version                                                int
@@ -51,6 +52,7 @@ type clientData struct {
 	Label    string `json:"label"`
 	Currency string `json:"currency"`
 	Terms    int    `json:"terms"`
+	Exempt   bool   `json:"exempt"`
 }
 
 type productData struct {
@@ -61,6 +63,7 @@ type productData struct {
 	Unit        string `json:"unit"`
 	Price       string `json:"price"`
 	Tax         string `json:"tax"`
+	TaxName     string `json:"taxName"` // tax choice
 }
 
 // editorData is what editor.js needs to react without a round trip.
@@ -98,9 +101,13 @@ func (s *Server) documentEdit(kind core.Kind) handler {
 // item_{index}_{field} with consecutive indexes from zero.
 func (s *Server) readDocument(r *http.Request, kind core.Kind) (core.DocumentInput, error) {
 	v := r.PostFormValue
-	terms, _ := strconv.Atoi(v("terms"))
+	terms := 0
+	if kind == core.Invoices {
+		terms = readTerms(r)
+	}
 	version, _ := strconv.Atoi(v("version"))
-	in := core.DocumentInput{ID: r.PathValue("id"), Version: version, Number: v("number"), ClientID: v("clientId"), InvoiceID: v("invoiceId"), Date: v("date"), Due: v("due"), Terms: terms,
+	shippingTaxName, shippingTax := core.SplitTax(v("shippingTax"))
+	in := core.DocumentInput{ShippingTaxName: shippingTaxName, ShippingTax: shippingTax, TaxExempt: v("taxExempt") != "", ID: r.PathValue("id"), Version: version, Number: v("number"), ClientID: v("clientId"), InvoiceID: v("invoiceId"), Date: v("date"), Due: v("due"), Terms: terms,
 		PO: v("po"), Currency: v("currency"), Template: v("template"), Paper: v("paper"), TaxMode: v("taxMode"), Shipping: v("shipping"), Notes: v("notes"),
 		Conditions: v("conditions"), Instructions: v("instructions"), Bank: v("bank"), LogoID: v("logoId")}
 	for i := 0; i <= 500; i++ {
@@ -108,8 +115,9 @@ func (s *Server) readDocument(r *http.Request, kind core.Kind) (core.DocumentInp
 		if _, ok := r.PostForm[fmt.Sprintf("item_%d_description", i)]; !ok {
 			break
 		}
-		in.Items = append(in.Items, core.ItemInput{ProductID: field("productId"), Description: field("description"), Quantity: field("quantity"), Unit: field("unit"),
-			Price: field("price"), DiscountKind: field("discountKind"), Discount: field("discount"), Tax: field("tax")})
+		taxName, tax := readTax(field("taxName"), field("tax"))
+		in.Items = append(in.Items, core.ItemInput{TaxName: taxName, ProductID: field("productId"), Description: field("description"), Quantity: field("quantity"), Unit: field("unit"),
+			Price: field("price"), DiscountKind: field("discountKind"), Discount: field("discount"), Tax: tax})
 	}
 	// The visible label decides, so the form also works without JavaScript.
 	if label := strings.TrimSpace(v("clientSearch")); kind != core.Credits {
@@ -129,7 +137,7 @@ func (s *Server) readDocument(r *http.Request, kind core.Kind) (core.DocumentInp
 		// Both follow the original invoice, whatever the form contains.
 		original, err := s.Service.Document(r.Context(), core.Invoices, in.InvoiceID)
 		if err == nil {
-			in.Currency, in.TaxMode = original.Currency, original.TaxMode
+			in.Currency, in.TaxMode, in.TaxExempt = original.Currency, original.TaxMode, original.TaxExempt
 		} else if !errors.Is(err, core.ErrNotFound) {
 			return in, err
 		}
@@ -204,7 +212,7 @@ func (s *Server) documentLive(kind core.Kind) handler {
 	}
 }
 
-func (s *Server) lineViews(items []core.ItemInput, totals []string, products []Option, find map[string]Option) []LineView {
+func lineViews(settings core.Settings, items []core.ItemInput, totals []string, products []Option, find map[string]Option) []LineView {
 	lines := make([]LineView, len(items))
 	for i, item := range items {
 		options := products
@@ -218,6 +226,7 @@ func (s *Server) lineViews(items []core.ItemInput, totals []string, products []O
 			}
 		}
 		lines[i] = LineView{Index: strconv.Itoa(i), Number: strconv.Itoa(i + 1), Item: item, Products: options, First: i == 0, Last: i == len(items)-1, Only: len(items) == 1}
+		lines[i].Tax, lines[i].Taxes = taxOptions(settings, item.TaxName, item.Tax, true)
 		if i < len(totals) {
 			lines[i].Total = totals[i]
 		}
@@ -244,7 +253,7 @@ func (s *Server) catalog(r *http.Request, currency string) ([]Option, map[string
 		if description == "" {
 			description = p.Name
 		}
-		data = append(data, productData{p.ID, label, p.Currency, description, p.Unit, p.Price.String(), p.Tax.String()})
+		data = append(data, productData{p.ID, label, p.Currency, description, p.Unit, p.Price.String(), p.Tax.String(), core.TaxChoice(p.TaxName, p.Tax)})
 		if p.Currency == currency {
 			options = append(options, option)
 		}
@@ -282,11 +291,9 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	if len(in.Items) == 0 {
 		in.Items = []core.ItemInput{{Quantity: "1", Unit: "item", Price: "0", Discount: "0", Tax: "0"}}
 	}
-	view.Lines = s.lineViews(in.Items, lineTotals(preview, f), products, find)
+	view.Lines = lineViews(settings, in.Items, lineTotals(preview, f), products, find)
 	view.Blank = LineView{Index: "__i__", Number: "__n__", Item: core.ItemInput{Quantity: "1", Unit: "item", Price: "0", DiscountKind: money.Percent, Discount: "0", Tax: "0"}, Products: products}
-	for _, tax := range settings.Taxes {
-		view.Taxes = append(view.Taxes, Option{tax.Rate.String(), tax.Name})
-	}
+	view.Blank.Tax, view.Blank.Taxes = taxOptions(settings, "", "0", true)
 	readonly := func(field Field) Field {
 		if view.Credit {
 			return attrs(field, "disabled", "disabled")
@@ -298,19 +305,20 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 	if kind == core.Quotes {
 		fields = append(fields, required(typed("date", textField("due", "Expiration date", in.Due))))
 	} else if kind == core.Invoices {
-		fields = append(fields, required(typed("date", textField("due", "Due date", in.Due))),
-			attrs(typed("number", textField("terms", "Payment terms (days)", strconv.Itoa(in.Terms))), "min", "0", "max", "365", "step", "1"))
+		fields = append(fields, required(typed("date", textField("due", "Due date", in.Due))))
+		fields = append(fields, termsFields("Payment terms", in.Terms)...)
 	}
 	fields = append(fields, textField("po", "Purchase order number", in.PO), readonly(currencyField(in.Currency)),
 		selectField("template", "Document template", in.Template, plain(core.Templates...)...), selectField("paper", "Paper size", in.Paper, paperOptions...),
 		readonly(selectField("taxMode", "Line tax mode", in.TaxMode, Option{money.Exclusive, "Exclusive"}, Option{money.Inclusive, "Inclusive"})),
-		help("Optional. Uses the business logo by default.", attrs(typed("file", textField("logo", "Document logo", "")), "accept", "image/png,image/jpeg,image/webp")))
+		help("Optional. Uses the business logo by default.", attrs(typed("file", textField("logo", "Document logo", "")), "accept", "image/png,image/jpeg,image/webp")), readonly(checkbox("taxExempt", "Tax-exempt transaction", in.TaxExempt)))
 	view.Fields = fields
 	view.Notes = []Field{area("notes", "Notes", in.Notes), area("conditions", "Terms and conditions", in.Conditions)}
 	if !view.Credit {
 		view.Notes = append(view.Notes, area("instructions", "Payment instructions", in.Instructions), area("bank", "Bank details", in.Bank))
 	}
-	view.Shipping = attrs(typed("number", textField("shipping", "Shipping", in.Shipping)), "min", "0", "step", "any")
+	choice, options := taxOptions(settings, in.ShippingTaxName, in.ShippingTax, false)
+	view.Shipping = []Field{attrs(typed("number", textField("shipping", "Shipping", in.Shipping)), "min", "0", "step", "any"), selectField("shippingTax", "Shipping tax", choice, options...)}
 	if view.Credit {
 		options, err := s.Service.CreditOptions(r.Context())
 		if err != nil {
@@ -333,14 +341,15 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 			}
 			if !c.Archived || c.ID == in.ClientID {
 				view.Clients = append(view.Clients, Option{c.Label(), ""})
-				view.Script.Clients = append(view.Script.Clients, clientData{c.ID, c.Label(), c.Currency, c.Terms})
+				view.Script.Clients = append(view.Script.Clients, clientData{c.ID, c.Label(), c.Currency, c.Terms, c.TaxExempt})
 			}
 		}
 		if view.ClientLabel == "" {
 			view.ClientLabel = r.PostFormValue("clientSearch")
 		}
 		view.NewClient = []Field{required(textField("name", "Contact name", "")), textField("company", "Company name", ""), typed("email", textField("email", "Email", "")),
-			currencyField(settings.Currency), wide(area("billingAddress", "Billing address", ""))}
+			currencyField(settings.Currency)}
+		view.NewClient = append(view.NewClient, addressFields("billing_", "", core.Address{Country: settings.Business.Address.Country})...)
 		for i := range view.NewClient {
 			view.NewClient[i].ID = "client-" + view.NewClient[i].Name
 		}
@@ -350,6 +359,7 @@ func (s *Server) editor(w http.ResponseWriter, r *http.Request, kind core.Kind, 
 		status = http.StatusUnprocessableEntity
 		view.Error = applyErrors(view.Fields, problem)
 		applyErrors(view.Notes, problem)
+		applyErrors(view.Shipping, problem)
 		if validation, ok := problem.(*core.ValidationError); ok {
 			for _, p := range validation.Problems {
 				var index int
@@ -398,18 +408,23 @@ func (s *Server) creditLines(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
+	settings, _, err := s.preferences(r)
+	if err != nil {
+		return err
+	}
 	products, find, _, err := s.catalog(r, in.Currency)
 	if err != nil {
 		return err
 	}
 	var lines strings.Builder
-	for _, line := range s.lineViews(in.Items, nil, products, find) {
+	for _, line := range lineViews(settings, in.Items, nil, products, find) {
 		body, err := s.fragment("line-item", line)
 		if err != nil {
 			return err
 		}
 		lines.WriteString(body)
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"lines": lines.String(), "currency": in.Currency, "taxMode": in.TaxMode, "shipping": in.Shipping})
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines.String(), "currency": in.Currency, "taxMode": in.TaxMode, "taxExempt": in.TaxExempt, "shipping": in.Shipping,
+		"shippingTax": core.TaxChoice(original.Shipping.TaxName, original.Shipping.TaxRate)})
 	return nil
 }

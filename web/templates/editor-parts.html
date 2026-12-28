@@ -5,7 +5,8 @@
     <button type="button" class="icon-btn" data-line="copy" aria-label="Duplicate item {{.Number}}">{{icon "copy"}}</button>
     <button type="button" class="icon-btn" data-line="remove" aria-label="Remove item {{.Number}}"{{if .Only}} disabled{{end}}>{{icon "x"}}</button>
   </div><div class="line-fields">
-    <div class="field span-full"><label class="form-label" for="item_{{$i}}_productId">Product or service</label><select class="form-select" id="item_{{$i}}_productId" name="item_{{$i}}_productId" data-item="productId">{{template "options" dict "Value" .Item.ProductID "Options" .Products}}</select></div>
+    <div class="field line-product"><label class="form-label" for="item_{{$i}}_productId">Product or service</label><select class="form-select" id="item_{{$i}}_productId" name="item_{{$i}}_productId" data-item="productId">{{template "options" dict "Value" .Item.ProductID "Options" .Products}}</select></div>
+    <div class="field line-tax"><label class="form-label" for="item_{{$i}}_taxName">Tax</label><select class="form-select" id="item_{{$i}}_taxName" name="item_{{$i}}_taxName" data-item="taxName">{{template "options" dict "Value" .Tax "Options" .Taxes}}</select></div>
     <div class="field span-full"><label class="form-label" for="item_{{$i}}_description">Description</label><textarea class="form-control" rows="2" id="item_{{$i}}_description" name="item_{{$i}}_description" data-item="description" required>
 {{.Item.Description}}</textarea></div>
     <div class="field"><label class="form-label" for="item_{{$i}}_quantity">Quantity</label><input class="form-control" type="number" id="item_{{$i}}_quantity" name="item_{{$i}}_quantity" data-item="quantity" min="0" step="any" required value="{{.Item.Quantity}}"></div>
@@ -13,6 +14,6 @@
     <div class="field"><label class="form-label" for="item_{{$i}}_price">Unit price</label><input class="form-control" type="number" id="item_{{$i}}_price" name="item_{{$i}}_price" data-item="price" min="0" step="any" required value="{{.Item.Price}}"></div>
     <div class="field"><label class="form-label" for="item_{{$i}}_discount">Discount</label><div class="input-group flex-nowrap line-discount"><input class="form-control" type="number" id="item_{{$i}}_discount" name="item_{{$i}}_discount" data-item="discount" min="0" step="any" value="{{.Item.Discount}}">
       <select class="form-select" name="item_{{$i}}_discountKind" data-item="discountKind" aria-label="Discount type of item {{.Number}}"><option value="percent">%</option><option value="fixed"{{if eq .Item.DiscountKind "fixed"}} selected{{end}}>Amt</option></select></div></div>
-    <div class="field"><label class="form-label" for="item_{{$i}}_tax">Tax %</label><input class="form-control" type="number" id="item_{{$i}}_tax" name="item_{{$i}}_tax" data-item="tax" min="0" max="100" step="any" list="tax-rates" value="{{.Item.Tax}}"></div>
+    <div class="field"><label class="form-label" for="item_{{$i}}_tax">Tax %</label><input class="form-control" type="number" id="item_{{$i}}_tax" name="item_{{$i}}_tax" data-item="tax" min="0" max="100" step="any" value="{{.Item.Tax}}"></div>
     <div class="line-output"><span>Line total</span><output data-line-total>{{.Total}}</output></div></div>
   {{- with .Error}}<p class="text-danger small mt-2 mb-0" role="alert">{{.}}</p>{{end}}</fieldset>{{end}}

@@ -25,14 +25,29 @@ import (
 // Business is the profile shown on documents. It is also the snapshot format
 // stored with finalized documents.
 type Business struct {
-	Name          string `json:"name"`
-	Email         string `json:"email"`
-	Phone         string `json:"phone"`
-	Website       string `json:"website"`
-	Address       string `json:"address"`
-	ReturnAddress string `json:"returnAddress"`
-	TaxID         string `json:"taxId"`
-	LogoID        string `json:"logoId"`
+	Name          string  `json:"name"`
+	Email         string  `json:"email"`
+	Phone         string  `json:"phone"`
+	Website       string  `json:"website"`
+	Address       Address `json:"address"`
+	ReturnAddress string  `json:"returnAddress"`
+	TaxID         string  `json:"taxId"`
+	DBA           string  `json:"dba"`
+	SalesTaxID    string  `json:"salesTaxId"`
+	// These control what appears on documents.
+	ShowLegalName  bool   `json:"showLegalName"`
+	ShowDBA        bool   `json:"showDba"`
+	ShowTaxID      bool   `json:"showTaxId"`
+	ShowSalesTaxID bool   `json:"showSalesTaxId"`
+	LogoID         string `json:"logoId"`
+}
+
+// DisplayName is the name that heads a document.
+func (b Business) DisplayName() string {
+	if b.DBA != "" && b.ShowDBA {
+		return b.DBA
+	}
+	return b.Name
 }
 
 // Preferences are stored one row per field in the settings table.
@@ -47,6 +62,8 @@ type Preferences struct {
 	Accent          string `json:"accent"`
 	DocumentAccent  string `json:"documentAccent"`
 	TaxMode         string `json:"taxMode"`
+	TaxLabel        string `json:"taxLabel"`
+	ShippingTax     string `json:"shippingTax"` // default treatment, see TaxChoice
 	Terms           int    `json:"terms"`
 	Notes           string `json:"notes"`
 	Conditions      string `json:"conditions"`
@@ -88,8 +105,8 @@ func defaultPreferences() Preferences {
 	if zone == "Local" {
 		zone = "UTC"
 	}
-	return Preferences{Currency: "USD", Template: "Modern", Paper: "A4", Theme: "light", Locale: "en-US", DateFormat: "medium", Timezone: zone,
-		Accent: "#2065df", DocumentAccent: "#174d9b", TaxMode: money.Exclusive, Terms: 30, Notes: "Thank you for your business.",
+	return Preferences{Currency: "USD", Template: "Modern", Paper: "Letter", Theme: "light", Locale: "en-US", DateFormat: "mdy", Timezone: zone,
+		Accent: "#2065df", DocumentAccent: "#174d9b", TaxMode: money.Exclusive, TaxLabel: "Sales Tax", Terms: 30, Notes: "Thank you for your business.",
 		Instructions: "Please include the document number with your payment.", NumberFormat: "{prefix}-{number}",
 		BackupFrequency: "manual", BackupRetention: 10}
 }
@@ -150,8 +167,8 @@ func (t *tx) savePreferences(prefs Preferences) error {
 }
 
 func loadBusiness(ctx context.Context, q querier, owner string) (b Business, err error) {
-	err = q.QueryRowContext(ctx, "SELECT name, email, phone, website, address, return_address, tax_id, coalesce(logo_id, '') FROM business_profiles WHERE owner_id = ?", owner).
-		Scan(&b.Name, &b.Email, &b.Phone, &b.Website, &b.Address, &b.ReturnAddress, &b.TaxID, &b.LogoID)
+	err = q.QueryRowContext(ctx, "SELECT name, email, phone, website, return_address, tax_id, coalesce(logo_id, ''), dba, sales_tax_id, show_legal_name, show_dba, show_tax_id, show_sales_tax_id, "+addressColumns+" FROM business_profiles WHERE owner_id = ?", owner).
+		Scan(append([]any{&b.Name, &b.Email, &b.Phone, &b.Website, &b.ReturnAddress, &b.TaxID, &b.LogoID, &b.DBA, &b.SalesTaxID, &b.ShowLegalName, &b.ShowDBA, &b.ShowTaxID, &b.ShowSalesTaxID}, b.Address.targets()...)...)
 	return b, err
 }
 
@@ -256,13 +273,15 @@ func (s *Service) Asset(ctx context.Context, id string) (a Asset, err error) {
 
 func cleanBusiness(b Business) (Business, error) {
 	e := &ValidationError{}
-	b.Name = e.line("name", "Business name", b.Name, 200, true)
+	b.Name = e.line("name", "Legal business name", b.Name, 200, true)
+	b.DBA = e.line("dba", "DBA name", b.DBA, 200, false)
 	b.Email = e.email("email", b.Email)
 	b.Phone = e.line("phone", "Phone", b.Phone, 60, false)
 	b.Website = e.website("website", b.Website)
-	b.Address = e.text("address", "Business address", b.Address, 1000, false)
+	b.Address = e.address("", b.Address)
 	b.ReturnAddress = e.text("returnAddress", "Mailing address", b.ReturnAddress, 1000, false)
-	b.TaxID = e.line("taxId", "Tax identification", b.TaxID, 60, false)
+	b.TaxID = e.identifier("taxId", "EIN / Business Tax ID", b.TaxID)
+	b.SalesTaxID = e.identifier("salesTaxId", "Sales tax registration number", b.SalesTaxID)
 	return b, e.err()
 }
 
@@ -274,8 +293,10 @@ func (t *tx) saveBusiness(b Business) error {
 	if err := t.checkAsset(b.LogoID); err != nil {
 		return err
 	}
-	if err := t.exec(`UPDATE business_profiles SET name=?, email=?, phone=?, website=?, address=?, return_address=?, tax_id=?, logo_id=nullif(?,''), updated_at=? WHERE owner_id=?`,
-		b.Name, b.Email, b.Phone, b.Website, b.Address, b.ReturnAddress, b.TaxID, b.LogoID, t.stamp, t.owner); err != nil {
+	if err := t.exec(`UPDATE business_profiles SET name=?, email=?, phone=?, website=?, return_address=?, tax_id=?, logo_id=nullif(?,''), updated_at=?,
+		dba=?, sales_tax_id=?, show_legal_name=?, show_dba=?, show_tax_id=?, show_sales_tax_id=?, line1=?, line2=?, city=?, state=?, postal_code=?, country=? WHERE owner_id=?`,
+		append(append([]any{b.Name, b.Email, b.Phone, b.Website, b.ReturnAddress, b.TaxID, b.LogoID, t.stamp, b.DBA, b.SalesTaxID, b.ShowLegalName, b.ShowDBA, b.ShowTaxID, b.ShowSalesTaxID},
+			b.Address.values()...), t.owner)...); err != nil {
 		return err
 	}
 	return t.log("updated", "business", "", "", "Business profile")
@@ -309,8 +330,15 @@ func validatePreferences(p *Preferences) error {
 	p.Template = e.choice("template", "template", p.Template, Templates...)
 	p.Paper = e.choice("paper", "paper size", p.Paper, Papers...)
 	p.Theme = e.choice("theme", "theme", p.Theme, "light", "dark", "system")
-	p.DateFormat = e.choice("dateFormat", "date format", p.DateFormat, "medium", "short", "iso")
+	p.DateFormat = e.choice("dateFormat", "date format", p.DateFormat, "mdy", "dmy", "medium", "short", "iso")
 	p.TaxMode = e.choice("taxMode", "tax treatment", p.TaxMode, money.Exclusive, money.Inclusive)
+	if p.TaxLabel = e.line("taxLabel", "Tax label", p.TaxLabel, 30, true); strings.Contains(p.TaxLabel, "|") {
+		e.add("taxLabel", "The tax label cannot contain a vertical bar.")
+	}
+	if name, rate := SplitTax(p.ShippingTax); p.ShippingTax != "" {
+		clean, parsed := e.tax("shippingTax", "Shipping tax", name, rate, p.TaxLabel)
+		p.ShippingTax = TaxChoice(clean, parsed)
+	}
 	p.Accent = e.choice("accent", "workspace accent", p.Accent, accentValues(Accents)...)
 	p.DocumentAccent = e.choice("documentAccent", "document accent", p.DocumentAccent, accentValues(DocumentAccents)...)
 	p.BackupFrequency = e.choice("frequency", "backup schedule", p.BackupFrequency, "manual", "daily", "weekly")
@@ -397,9 +425,9 @@ func (s *Service) SaveDocumentSettings(ctx context.Context, change func(*Prefere
 
 // SaveTaxes replaces the list of suggested tax rates. Documents store their own
 // rate, so this never changes existing records.
-func (s *Service) SaveTaxes(ctx context.Context, taxMode string, taxes []TaxRate) error {
+func (s *Service) SaveTaxes(ctx context.Context, change func(*Preferences), taxes []TaxRate) error {
 	return s.write(ctx, auth.Configure, func(t *tx) error {
-		if err := t.updatePreferences(func(p *Preferences) { p.TaxMode = taxMode }); err != nil {
+		if err := t.updatePreferences(change); err != nil {
 			return err
 		}
 		if err := t.exec("DELETE FROM tax_rates WHERE owner_id = ?", t.owner); err != nil {
@@ -411,6 +439,9 @@ func (s *Service) SaveTaxes(ctx context.Context, taxMode string, taxes []TaxRate
 		}
 		for i, tax := range taxes {
 			name := e.line("taxes", "Tax name", tax.Name, 60, true)
+			if strings.Contains(name, "|") {
+				e.add("taxes", "A tax name cannot contain a vertical bar.")
+			}
 			if tax.Rate < 0 || tax.Rate > money.Hundred {
 				e.add("taxes", "Each tax must have a percentage from 0 to 100.")
 			}

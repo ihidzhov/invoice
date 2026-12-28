@@ -136,6 +136,48 @@ if (payment) {
   };
 }
 
+// Addresses: a state list for the United States, free text elsewhere
+document.addEventListener('input', event => {
+  if (!event.target.matches('[data-country]')) return;
+  const country = event.target, form = country.form;
+  const domestic = /^(usa?|united states( of america)?)$/i.test(country.value.trim().replaceAll('.', ''));
+  const prefix = country.name.replace(/country$/, '');
+  const [select, text] = $$(`[name="${prefix}state"]`, form);
+  if (select.disabled !== domestic) return;
+  select.hidden = select.disabled = !domestic;
+  text.hidden = text.disabled = domestic;
+  const label = select.parentElement.querySelector('label');
+  label.textContent = domestic ? 'State' : 'State / Province / Region';
+  label.htmlFor = (domestic ? select : text).id;
+  $(`[name="${prefix}postalCode"]`, form).parentElement.querySelector('label').textContent = domestic ? 'ZIP Code' : 'Postal code';
+});
+
+// Payment terms: the number of days matters for custom terms only
+$$('[name=termsPreset]').forEach(preset => {
+  const days = preset.form.elements.terms;
+  const show = () => {
+    const custom = preset.value === 'custom';
+    days.closest('.field').hidden = !custom;
+    if (!custom) days.value = preset.value;
+  };
+  preset.addEventListener('change', show);
+  preset.addEventListener('terms', show);
+  show();
+});
+
+// Taxes: a named rate fills in the percentage, another percentage is custom
+document.addEventListener('input', event => {
+  const { target } = event;
+  const line = target.closest('.line-item, #record-form');
+  if (!line) return;
+  const choice = $('[data-item=taxName], #taxName', line), rate = $('[data-item=tax], #tax', line);
+  if (!choice || !rate) return;
+  if (target === choice) {
+    const value = choice.value.slice(choice.value.lastIndexOf('|') + 1);
+    if (value || !choice.value) rate.value = value || 0;
+  } else if (target === rate) choice.value = [...choice.options].find(option => option.value.endsWith('|')).value;
+}, true);
+
 // Settings
 const zones = $('select[data-timezones]');
 if (zones) {
@@ -167,7 +209,7 @@ if (setup) {
     $('[data-review=name]').textContent = value('name');
     $('[data-review=currency]').textContent = value('currency');
     $('[data-review=template]').textContent = value('template') + ' · ' + setup.elements.paper.selectedOptions[0].text;
-    $('[data-review=terms]').textContent = value('terms') + ' days';
+    $('[data-review=terms]').textContent = setup.elements.termsPreset.value === 'custom' ? 'Net ' + value('terms') : setup.elements.termsPreset.selectedOptions[0].text;
   };
   back.onclick = () => { step--; show(); };
   setup.noValidate = true; // hidden steps cannot show browser messages

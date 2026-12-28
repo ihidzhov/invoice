@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strconv"
 
 	"github.com/ihidzhov/invoice/internal/auth"
 	"github.com/ihidzhov/invoice/internal/money"
@@ -34,10 +35,14 @@ type Report struct {
 
 const (
 	// posted sales: issued invoices add, issued credit notes subtract.
-	postedDocs = `(SELECT id, owner_id, client_id, issue_date, currency, total, 1 AS sign FROM invoices WHERE state IN ('issued','sent')
-		UNION ALL SELECT id, owner_id, client_id, issue_date, currency, total, -1 FROM credit_notes WHERE state = 'issued')`
-	postedItems = `(SELECT document_id, product_id, product_name, description, tax_micro, net, tax FROM invoice_items
-		UNION ALL SELECT document_id, product_id, product_name, description, tax_micro, net, tax FROM credit_note_items)`
+	postedDocs = `(SELECT id, owner_id, client_id, issue_date, currency, total, tax_exempt, 1 AS sign FROM invoices WHERE state IN ('issued','sent')
+		UNION ALL SELECT id, owner_id, client_id, issue_date, currency, total, tax_exempt, -1 FROM credit_notes WHERE state = 'issued')`
+	postedItems = `(SELECT document_id, product_id, product_name, description, tax_name, tax_micro, net, tax FROM invoice_items
+		UNION ALL SELECT document_id, product_id, product_name, description, tax_name, tax_micro, net, tax FROM credit_note_items)`
+	// Taxed amounts include shipping, which has a tax treatment of its own.
+	postedTaxes = `(SELECT document_id, tax_name, tax_micro, net, tax FROM ` + postedItems + `
+		UNION ALL SELECT id, shipping_tax_name, shipping_tax_micro, shipping - iif(tax_mode = 'inclusive', shipping_tax, 0), shipping_tax FROM invoices WHERE shipping > 0
+		UNION ALL SELECT id, shipping_tax_name, shipping_tax_micro, shipping - iif(tax_mode = 'inclusive', shipping_tax, 0), shipping_tax FROM credit_notes WHERE shipping > 0)`
 	period = " AND (?3 = '' OR d.issue_date >= ?3) AND (?4 = '' OR d.issue_date <= ?4)"
 )
 
@@ -87,10 +92,11 @@ func (s *Service) Report(ctx context.Context, q ReportQuery) (Report, error) {
 			FROM ` + postedDocs + ` d JOIN ` + postedItems + ` i ON i.document_id = d.id WHERE d.owner_id = ?1 AND d.currency = ?2` + period + `
 			GROUP BY coalesce(i.product_id, i.description) ORDER BY amount DESC, label`
 	case "tax":
-		out.Headers, out.Bars = []string{"Rate", "Taxable sales", "Sales tax"}, true
+		out.Headers, out.Bars = []string{"Tax", "Sales before tax", "Tax amount"}, true
 		amounts = 2
-		query = `SELECT i.tax_micro AS label, sum(d.sign * i.net), sum(d.sign * i.tax) AS amount FROM ` + postedDocs + ` d JOIN ` + postedItems + ` i ON i.document_id = d.id
-			WHERE d.owner_id = ?1 AND d.currency = ?2` + period + ` GROUP BY i.tax_micro ORDER BY i.tax_micro DESC`
+		query = `SELECT CASE WHEN d.tax_exempt THEN 'Tax-exempt' WHEN i.tax_name = '' THEN 'Non-taxable' ELSE i.tax_name || '|' || i.tax_micro END AS label,
+			sum(d.sign * i.net), sum(d.sign * i.tax) AS amount FROM ` + postedDocs + ` d JOIN ` + postedTaxes + ` i ON i.document_id = d.id
+			WHERE d.owner_id = ?1 AND d.currency = ?2` + period + ` GROUP BY label ORDER BY amount DESC, label`
 	case "payments":
 		out.Headers, out.Dates = []string{"Reference", "Client", "Date", "Received"}, []int{2}
 		labels = 3
@@ -135,8 +141,10 @@ func (s *Service) Report(ctx context.Context, q ReportQuery) (Report, error) {
 	}
 	for i, row := range out.Rows {
 		if q.Key == "tax" {
-			rate, _ := money.Parse(row.Labels[0])
-			out.Rows[i].Labels[0] = (rate / money.Int(1)).String() + "%"
+			if name, scaled := SplitTax(row.Labels[0]); scaled != "" {
+				rate, _ := strconv.ParseInt(scaled, 10, 64)
+				out.Rows[i].Labels[0] = name + " " + money.Decimal(rate).String() + "%"
+			}
 		}
 		out.Total += row.Amounts[len(row.Amounts)-1]
 	}

@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
 
@@ -206,7 +205,8 @@ func (s *Service) Receipt(ctx context.Context, id string) (r Receipt, err error)
 	} else if err != nil {
 		return r, err
 	}
-	return r, errors.Join(json.Unmarshal([]byte(business), &r.Business), json.Unmarshal([]byte(client), &r.Client))
+	r.Business, r.Client, err = decodeParties(business, client)
+	return r, err
 }
 
 // CreateReceipt issues a receipt. Amount, date and parties come from the

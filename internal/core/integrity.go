@@ -45,12 +45,14 @@ func Verify(ctx context.Context, db *sql.DB) error {
 func verifyTotals(ctx context.Context, db *sql.DB, kind Kind) error {
 	type stored struct {
 		id, number, currency, mode string
-		shipping                   money.Decimal
-		subtotal, total            int64
+		shipping                   money.Shipping
+		exempt                     bool
+		subtotal, tax, total       int64
+		shippingTax                int64
 	}
-	rows, err := db.QueryContext(ctx, "SELECT id, number, currency, tax_mode, shipping_micro, subtotal, total FROM "+kind.table())
+	rows, err := db.QueryContext(ctx, "SELECT id, number, currency, tax_mode, shipping_micro, shipping_tax_name, shipping_tax_micro, shipping_tax, tax_exempt, subtotal, tax, total FROM "+kind.table())
 	documents, err := collect(rows, err, func(r *sql.Rows) (d stored, err error) {
-		err = r.Scan(&d.id, &d.number, &d.currency, &d.mode, &d.shipping, &d.subtotal, &d.total)
+		err = r.Scan(&d.id, &d.number, &d.currency, &d.mode, &d.shipping.Amount, &d.shipping.TaxName, &d.shipping.TaxRate, &d.shippingTax, &d.exempt, &d.subtotal, &d.tax, &d.total)
 		return d, err
 	})
 	if err != nil {
@@ -64,9 +66,9 @@ func verifyTotals(ctx context.Context, db *sql.DB, kind Kind) error {
 			money.Line
 			totals money.LineTotals
 		}
-		rows, err := db.QueryContext(ctx, `SELECT quantity_micro, price_micro, discount_kind, discount_micro, tax_micro, gross, discount, net, tax, total FROM `+kind.items()+` WHERE document_id = ? ORDER BY position`, d.id)
+		rows, err := db.QueryContext(ctx, `SELECT quantity_micro, price_micro, discount_kind, discount_micro, tax_name, tax_micro, gross, discount, net, tax, total FROM `+kind.items()+` WHERE document_id = ? ORDER BY position`, d.id)
 		items, err := collect(rows, err, func(r *sql.Rows) (l line, err error) {
-			err = r.Scan(&l.Quantity, &l.Price, &l.DiscountKind, &l.Discount, &l.TaxRate, &l.totals.Gross, &l.totals.Discount, &l.totals.Net, &l.totals.Tax, &l.totals.Total)
+			err = r.Scan(&l.Quantity, &l.Price, &l.DiscountKind, &l.Discount, &l.TaxName, &l.TaxRate, &l.totals.Gross, &l.totals.Discount, &l.totals.Net, &l.totals.Tax, &l.totals.Total)
 			return l, err
 		})
 		if err != nil {
@@ -76,8 +78,8 @@ func verifyTotals(ctx context.Context, db *sql.DB, kind Kind) error {
 		for i, item := range items {
 			lines[i] = item.Line
 		}
-		totals, err := money.Calculate(d.currency, d.mode, lines, d.shipping)
-		if err != nil || totals.Total != d.total || totals.Subtotal != d.subtotal || len(items) == 0 {
+		totals, err := money.Calculate(money.Order{Currency: d.currency, TaxMode: d.mode, Lines: lines, Shipping: d.shipping, Exempt: d.exempt})
+		if err != nil || totals.Total != d.total || totals.Subtotal != d.subtotal || totals.Tax != d.tax || totals.ShippingTax != d.shippingTax || len(items) == 0 {
 			return fmt.Errorf("the totals of %s %s do not match its line items", kind.Noun(), d.number)
 		}
 		for i, item := range items {

@@ -13,20 +13,21 @@ import (
 type Product struct {
 	ID, Type, Name, SKU, Description, Unit, Currency string
 	Price, Tax                                       money.Decimal
+	TaxName                                          string // empty for non-taxable items
 	Archived                                         bool
 	Version                                          int
 }
 
 // ProductInput carries decimals as text, so that they are parsed exactly once.
 type ProductInput struct {
-	ID, Type, Name, SKU, Description, Unit, Currency, Price, Tax string
-	Version                                                      int
+	ID, Type, Name, SKU, Description, Unit, Currency, Price, Tax, TaxName string
+	Version                                                               int
 }
 
-const productSelect = `SELECT id, type, name, sku, description, unit, currency, price_micro, tax_micro, archived, version FROM catalog_items WHERE owner_id = ?`
+const productSelect = `SELECT id, type, name, sku, description, unit, currency, price_micro, tax_name, tax_micro, archived, version FROM catalog_items WHERE owner_id = ?`
 
 func scanProduct(r interface{ Scan(...any) error }) (p Product, err error) {
-	err = r.Scan(&p.ID, &p.Type, &p.Name, &p.SKU, &p.Description, &p.Unit, &p.Currency, &p.Price, &p.Tax, &p.Archived, &p.Version)
+	err = r.Scan(&p.ID, &p.Type, &p.Name, &p.SKU, &p.Description, &p.Unit, &p.Currency, &p.Price, &p.TaxName, &p.Tax, &p.Archived, &p.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -81,7 +82,12 @@ func (s *Service) SaveProduct(ctx context.Context, in ProductInput) (string, err
 			Type: e.choice("type", "type", in.Type, "service", "product"), Name: e.line("name", "Name", in.Name, 200, true),
 			SKU: e.line("sku", "SKU", in.SKU, 60, false), Description: e.text("description", "Description", in.Description, 5000, false),
 			Unit: e.line("unit", "Unit", in.Unit, 30, true), Currency: e.choice("currency", "currency", in.Currency, money.Currencies...),
-			Price: e.decimal("price", "Price", in.Price), Tax: e.percent("tax", "Default tax rate", in.Tax)}
+			Price: e.decimal("price", "Price", in.Price)}
+		prefs, err := loadPreferences(t.ctx, t, t.owner)
+		if err != nil {
+			return err
+		}
+		p.TaxName, p.Tax = e.tax("tax", "Default tax rate", in.TaxName, in.Tax, prefs.TaxLabel)
 		if p.SKU != "" {
 			var other string
 			if err := t.scan("SELECT id FROM catalog_items WHERE owner_id = ? AND sku = ? COLLATE NOCASE AND id <> ?", []any{t.owner, p.SKU, p.ID}, &other); err == nil {
@@ -95,8 +101,8 @@ func (s *Service) SaveProduct(ctx context.Context, in ProductInput) (string, err
 		}
 		if p.ID == "" {
 			id = newID()
-			if err := t.exec(`INSERT INTO catalog_items (id, owner_id, type, name, sku, description, unit, price_micro, currency, tax_micro, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-				id, t.owner, p.Type, p.Name, p.SKU, p.Description, p.Unit, p.Price, p.Currency, p.Tax, t.stamp, t.stamp); err != nil {
+			if err := t.exec(`INSERT INTO catalog_items (id, owner_id, type, name, sku, description, unit, price_micro, currency, tax_micro, tax_name, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				id, t.owner, p.Type, p.Name, p.SKU, p.Description, p.Unit, p.Price, p.Currency, p.Tax, p.TaxName, t.stamp, t.stamp); err != nil {
 				return err
 			}
 			return t.log("created", "products", id, "", p.Name)
@@ -104,8 +110,8 @@ func (s *Service) SaveProduct(ctx context.Context, in ProductInput) (string, err
 		if _, err := scanProduct(t.QueryRowContext(t.ctx, productSelect+" AND id = ?", t.owner, p.ID)); err != nil {
 			return err
 		}
-		if err := t.execOne(errStale, `UPDATE catalog_items SET type=?, name=?, sku=?, description=?, unit=?, price_micro=?, currency=?, tax_micro=?, updated_at=?, version=version+1
-			WHERE id=? AND owner_id=? AND version=?`, p.Type, p.Name, p.SKU, p.Description, p.Unit, p.Price, p.Currency, p.Tax, t.stamp, p.ID, t.owner, p.Version); err != nil {
+		if err := t.execOne(errStale, `UPDATE catalog_items SET type=?, name=?, sku=?, description=?, unit=?, price_micro=?, currency=?, tax_micro=?, tax_name=?, updated_at=?, version=version+1
+			WHERE id=? AND owner_id=? AND version=?`, p.Type, p.Name, p.SKU, p.Description, p.Unit, p.Price, p.Currency, p.Tax, p.TaxName, t.stamp, p.ID, t.owner, p.Version); err != nil {
 			return err
 		}
 		return t.log("updated", "products", id, "", p.Name)

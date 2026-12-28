@@ -181,7 +181,23 @@ type Line struct {
 	Quantity, Price Decimal
 	DiscountKind    string // Percent or Fixed
 	Discount        Decimal
+	TaxName         string  // empty for a non-taxable line
 	TaxRate         Decimal // percentage
+}
+
+// Shipping is one charge for the whole document with its own tax treatment.
+type Shipping struct {
+	Amount  Decimal
+	TaxName string
+	TaxRate Decimal
+}
+
+// Order is everything that determines the totals of a document.
+type Order struct {
+	Currency, TaxMode string
+	Lines             []Line
+	Shipping          Shipping
+	Exempt            bool // no tax applies, whatever the lines say
 }
 
 // LineTotals holds the rounded result of one line in minor units.
@@ -194,6 +210,7 @@ type LineTotals struct {
 }
 
 type TaxTotal struct {
+	Name string
 	Rate Decimal
 	Net  int64
 	Tax  int64
@@ -204,6 +221,7 @@ type Totals struct {
 	Lines                                    []LineTotals
 	Taxes                                    []TaxTotal
 	Subtotal, Discount, Tax, Shipping, Total int64
+	ShippingTax                              int64 // part of Tax
 }
 
 // LineError identifies the line that could not be calculated.
@@ -217,13 +235,33 @@ func (e *LineError) Error() string { return fmt.Sprintf("Item %d: %v.", e.Index+
 func (e *LineError) Unwrap() error { return e.Err }
 
 // Calculate applies the documented order: gross, discount, tax, sum, shipping.
+// Shipping is taxed like a line, with the same tax mode.
 // Every line step is rounded to minor units, so the printed lines always add up
 // to the printed totals.
-func Calculate(currency, taxMode string, lines []Line, shipping Decimal) (Totals, error) {
+func Calculate(order Order) (Totals, error) {
 	var result Totals
-	byRate := map[Decimal]*TaxTotal{}
-	for index, line := range lines {
-		totals, field, err := calculateLine(currency, taxMode, line)
+	type key struct {
+		name string
+		rate Decimal
+	}
+	groups := map[key]*TaxTotal{}
+	addTax := func(name string, rate Decimal, net, tax int64) {
+		if order.Exempt || rate == 0 {
+			return
+		}
+		group := groups[key{name, rate}]
+		if group == nil {
+			group = &TaxTotal{Name: name, Rate: rate}
+			groups[key{name, rate}] = group
+		}
+		group.Net += net
+		group.Tax += tax
+	}
+	for index, line := range order.Lines {
+		if order.Exempt {
+			line.TaxRate = 0
+		}
+		totals, field, err := calculateLine(order.Currency, order.TaxMode, line)
 		if err != nil {
 			return Totals{}, &LineError{index, field, err}
 		}
@@ -235,26 +273,29 @@ func Calculate(currency, taxMode string, lines []Line, shipping Decimal) (Totals
 		if result.Subtotal > MaxAmount || result.Total > MaxAmount {
 			return Totals{}, ErrTooLarge
 		}
-		if line.TaxRate != 0 {
-			group := byRate[line.TaxRate]
-			if group == nil {
-				group = &TaxTotal{Rate: line.TaxRate}
-				byRate[line.TaxRate] = group
-			}
-			group.Net += totals.Net
-			group.Tax += totals.Tax
-		}
+		addTax(line.TaxName, line.TaxRate, totals.Net, totals.Tax)
 	}
-	for _, group := range byRate {
-		result.Taxes = append(result.Taxes, *group)
+	charge := Line{Quantity: Int(1), Price: order.Shipping.Amount, TaxRate: order.Shipping.TaxRate}
+	if order.Exempt {
+		charge.TaxRate = 0
 	}
-	sort.Slice(result.Taxes, func(i, j int) bool { return result.Taxes[i].Rate < result.Taxes[j].Rate })
-	amount, err := ToMinor(shipping, currency)
+	shipping, _, err := calculateLine(order.Currency, order.TaxMode, charge)
 	if err != nil {
 		return Totals{}, err
 	}
-	result.Shipping = amount
-	if result.Total += amount; result.Total > MaxAmount {
+	result.Shipping, result.ShippingTax = shipping.Gross, shipping.Tax
+	result.Tax += shipping.Tax
+	if shipping.Gross > 0 {
+		addTax(order.Shipping.TaxName, order.Shipping.TaxRate, shipping.Net, shipping.Tax)
+	}
+	for _, group := range groups {
+		result.Taxes = append(result.Taxes, *group)
+	}
+	sort.Slice(result.Taxes, func(i, j int) bool {
+		a, b := result.Taxes[i], result.Taxes[j]
+		return a.Rate < b.Rate || (a.Rate == b.Rate && a.Name < b.Name)
+	})
+	if result.Total += shipping.Total; result.Total > MaxAmount {
 		return Totals{}, ErrTooLarge
 	}
 	return result, nil

@@ -184,7 +184,7 @@ func (s *Server) documentDetail(kind core.Kind) handler {
 			page.Overview = append(page.Overview, Detail{"Notes", d.Notes, ""})
 		}
 		for _, item := range d.Items {
-			page.Items = append(page.Items, document.Row{Text: item.Description, Quantity: item.Quantity.String() + " " + item.Unit, Tax: item.TaxRate.String() + "%", Amount: f.Money(item.Totals.Total, d.Currency)})
+			page.Items = append(page.Items, document.Row{Text: item.Description, Quantity: item.Quantity.String() + " " + item.Unit, Tax: strings.TrimSpace(item.TaxName + " " + document.Tax(d, item)), Amount: f.Money(item.Totals.Total, d.Currency)})
 		}
 		if kind == core.Invoices {
 			payments, err := s.Service.InvoicePayments(r.Context(), d.ID)

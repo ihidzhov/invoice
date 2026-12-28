@@ -35,7 +35,7 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t, s, ctx}
-	f.must(s.CompleteSetup(ctx, Business{Name: "Студио Север", Address: "Old street 1"}, func(p *Preferences) { p.Timezone = "UTC" }))
+	f.must(s.CompleteSetup(ctx, Business{Name: "Студио Север", Address: Address{Line1: "Old street 1"}}, func(p *Preferences) { p.Timezone = "UTC" }))
 	return f
 }
 
@@ -78,7 +78,7 @@ func (f *fixture) doc(kind Kind, id string) Document {
 
 func (f *fixture) pay(invoiceID, amount string) string {
 	f.Helper()
-	return get[string](f)(f.RecordPayment(f.ctx, PaymentInput{InvoiceID: invoiceID, Amount: amount, Method: "Card", Date: "2026-06-15"}))
+	return get[string](f)(f.RecordPayment(f.ctx, PaymentInput{InvoiceID: invoiceID, Amount: amount, Method: "Credit Card", Date: "2026-06-15"}))
 }
 
 func (f *fixture) rejects(name string, err error, want string) {
@@ -183,12 +183,12 @@ func TestIssuedInvoiceIsHistorical(t *testing.T) {
 		t.Fatalf("unexpected invoice %+v", before.Totals)
 	}
 	current := get[Client](f)(f.Client(f.ctx, c))
-	current.Company, current.BillingAddress = "Renamed", "New address"
+	current.Company, current.BillingAddress = "Renamed", Address{Line1: "New address"}
 	get[string](f)(f.SaveClient(f.ctx, current))
 	f.must(f.ArchiveClient(f.ctx, c, true))
 	f.must(f.SaveBusiness(f.ctx, Business{Name: "Other name"}))
 	get[string](f)(f.SaveProduct(f.ctx, ProductInput{ID: product, Version: 1, Type: "service", Name: "Changed", Unit: "day", Price: "1", Tax: "0", Currency: "USD"}))
-	f.must(f.SaveTaxes(f.ctx, "inclusive", nil))
+	f.must(f.SaveTaxes(f.ctx, func(p *Preferences) { p.TaxMode = "inclusive" }, nil))
 	after := f.doc(Invoices, id)
 	if after.Client != before.Client || after.Business != before.Business || after.Items[0] != before.Items[0] || after.Totals.Total != before.Totals.Total {
 		t.Errorf("history changed: %+v", after)
@@ -256,7 +256,7 @@ func TestPaymentLifecycle(t *testing.T) {
 	c := f.client("Acme")
 	d := f.invoice(c, "100")
 	pay := func(amount, date string) error {
-		_, err := f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: amount, Method: "Card", Date: date})
+		_, err := f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: amount, Method: "Credit Card", Date: date})
 		return err
 	}
 	f.rejects("overpayment", pay("100.01", "2026-06-15"), "at or below")
@@ -306,7 +306,7 @@ func TestConcurrentPaymentsCannotOverpay(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Go(func() {
-			f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: "30", Method: "Card", Date: "2026-06-15"})
+			f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: "30", Method: "Credit Card", Date: "2026-06-15"})
 		})
 	}
 	wg.Wait()
@@ -364,7 +364,7 @@ func TestCreditNotes(t *testing.T) {
 	get[string](f)(f.Perform(f.ctx, Credits, first, 0, Issue))
 	_, err = f.Perform(f.ctx, Credits, second, 0, Issue)
 	f.rejects("credits above the total", err, "exceeds")
-	if _, err := f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: "20.01", Method: "Card", Date: "2026-06-15"}); err == nil {
+	if _, err := f.RecordPayment(f.ctx, PaymentInput{InvoiceID: d.ID, Amount: "20.01", Method: "Credit Card", Date: "2026-06-15"}); err == nil {
 		t.Error("payment above the credited balance was accepted")
 	}
 	f.pay(d.ID, "20")
@@ -497,7 +497,7 @@ func TestReports(t *testing.T) {
 			t.Errorf("%s: total %d in %d rows, want %d in %d", c.key, r.Total, len(r.Rows), c.total, c.rows)
 		}
 	}
-	if r := report("tax", "", ""); r.Rows[0].Labels[0] != "20%" || r.Rows[0].Amounts[0] != 10000 || r.Rows[1].Amounts[1] != 400 {
+	if r := report("tax", "", ""); r.Rows[0].Labels[0] != "Sales Tax 20%" || r.Rows[0].Amounts[0] != 10000 || r.Rows[1].Amounts[1] != 400 {
 		t.Errorf("tax rows %+v", r.Rows)
 	}
 	_, err := f.Report(f.ctx, ReportQuery{"sales", "USD", "2026-07-01", "2026-06-01"})
@@ -563,7 +563,7 @@ func TestMCPActorLimits(t *testing.T) {
 	f.must(err)
 	_, issue := f.Perform(ctx, Invoices, draft, 0, Issue)
 	_, saveIssued := f.SaveDocument(ctx, Invoices, f.input(c, "1"), true)
-	_, pay := f.RecordPayment(ctx, PaymentInput{InvoiceID: issued.ID, Amount: "1", Method: "Card", Date: "2026-06-15"})
+	_, pay := f.RecordPayment(ctx, PaymentInput{InvoiceID: issued.ID, Amount: "1", Method: "Credit Card", Date: "2026-06-15"})
 	_, remove := f.Perform(ctx, Invoices, draft, 0, Delete)
 	for name, err := range map[string]error{"issue": issue, "save and issue": saveIssued, "pay": pay, "delete": remove,
 		"settings": f.SaveMCPPermissions(ctx, MCPPermissions{Enabled: true, Write: true}), "business": f.SaveBusiness(ctx, Business{Name: "x"})} {

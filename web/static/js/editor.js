@@ -21,6 +21,7 @@ function body() {
   values.delete('logo');
   // Disabled fields of a credit note still take part in the preview.
   for (const name of ['currency', 'taxMode']) if (!values.has(name)) values.set(name, input(name).value);
+  if (input('taxExempt').checked) values.set('taxExempt', 'on');
   return values;
 }
 async function refresh() {
@@ -80,14 +81,26 @@ function addDays(value, days) {
   date.setUTCDate(date.getUTCDate() + Number(days || 0));
   return date.toISOString().slice(0, 10);
 }
+const terms = () => input('termsPreset').value === 'custom' ? input('terms').value : input('termsPreset').value;
+function setTerms(days) {
+  const preset = input('termsPreset');
+  preset.value = [...preset.options].some(option => option.value === String(days)) ? days : 'custom';
+  input('terms').value = days;
+  preset.dispatchEvent(new Event('terms'));
+}
+function addChoice(select, value) {
+  if (![...select.options].some(option => option.value === value)) select.add(new Option(value.replace('|', ' ') + '%', value));
+  select.value = value;
+}
 function followTerms() {
-  if (input('terms') && input('date').value) input('due').value = addDays(input('date').value, input('terms').value);
+  if (input('terms') && input('date').value) input('due').value = addDays(input('date').value, terms());
 }
 function applyClient(client) {
   input('clientId').value = client?.id || '';
   if (!client || data.existing) return;
   input('currency').value = client.currency;
-  if (input('terms')) { input('terms').value = client.terms; followTerms(); }
+  if (input('terms')) { setTerms(client.terms); followTerms(); }
+  input('taxExempt').checked = client.exempt;
   showAllProducts();
 }
 
@@ -95,7 +108,7 @@ form.addEventListener('input', event => {
   const name = event.target.name;
   if (!name) return;
   if (name === 'clientSearch') applyClient(data.clients.find(client => client.label === event.target.value));
-  if (name === 'terms' || name === 'date') followTerms();
+  if (name === 'terms' || name === 'termsPreset' || name === 'date') followTerms();
   if (name === 'currency') showAllProducts();
   if (name !== 'logo') schedule();
 });
@@ -117,6 +130,7 @@ form.addEventListener('change', async event => {
     if (!product || product.currency !== input('currency').value) return;
     const row = target.closest('.line-item');
     for (const key of ['description', 'unit', 'price', 'tax']) $(`[data-item=${key}]`, row).value = product[key];
+    addChoice($('[data-item=taxName]', row), product.taxName);
     schedule();
     $('[data-item=description]', row).focus();
   }
@@ -176,7 +190,9 @@ if (isCredit) {
       lines.innerHTML = result.lines;
       input('currency').value = result.currency;
       input('taxMode').value = result.taxMode;
+      input('taxExempt').checked = result.taxExempt;
       input('shipping').value = result.shipping;
+      addChoice(input('shippingTax'), result.shippingTax);
       error('');
       changed();
     } catch (failure) { error(failure.message); }

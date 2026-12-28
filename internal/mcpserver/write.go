@@ -9,17 +9,17 @@ import (
 )
 
 type createClient struct {
-	Name           string `json:"name" jsonschema:"contact name"`
-	Company        string `json:"company,omitempty"`
-	Email          string `json:"email,omitempty"`
-	Phone          string `json:"phone,omitempty"`
-	Website        string `json:"website,omitempty" jsonschema:"address starting with https://"`
-	Country        string `json:"country,omitempty"`
-	BillingAddress string `json:"billingAddress,omitempty"`
-	TaxID          string `json:"taxId,omitempty"`
-	VAT            string `json:"vat,omitempty"`
-	Currency       string `json:"currency,omitempty" jsonschema:"three-letter code; default is the business currency"`
-	Terms          *int   `json:"paymentTermsDays,omitempty" jsonschema:"0 to 365; default comes from the settings"`
+	Name           string  `json:"name" jsonschema:"contact name"`
+	Company        string  `json:"company,omitempty"`
+	Email          string  `json:"email,omitempty"`
+	Phone          string  `json:"phone,omitempty"`
+	Website        string  `json:"website,omitempty" jsonschema:"address starting with https://"`
+	BillingAddress address `json:"billingAddress,omitempty"`
+	TaxID          string  `json:"taxId,omitempty" jsonschema:"EIN or other business tax ID; never a Social Security Number"`
+	TaxExempt      bool    `json:"taxExempt,omitempty"`
+	VAT            string  `json:"vat,omitempty"`
+	Currency       string  `json:"currency,omitempty" jsonschema:"three-letter code; default is the business currency"`
+	Terms          *int    `json:"paymentTermsDays,omitempty" jsonschema:"0 to 365; default comes from the settings"`
 }
 
 func (in *createClient) prepare(ctx context.Context, s *core.Service) error {
@@ -34,7 +34,7 @@ func (in *createClient) prepare(ctx context.Context, s *core.Service) error {
 }
 
 func (in *createClient) apply(ctx context.Context, s *core.Service) (string, error) {
-	c := core.Client{Type: "individual", Name: in.Name, Company: in.Company, Email: in.Email, Phone: in.Phone, Website: in.Website, Country: in.Country, BillingAddress: in.BillingAddress,
+	c := core.Client{Type: "individual", Name: in.Name, Company: in.Company, Email: in.Email, Phone: in.Phone, Website: in.Website, BillingAddress: core.Address(in.BillingAddress), TaxExempt: in.TaxExempt,
 		TaxID: in.TaxID, VAT: in.VAT, Currency: in.Currency}
 	if in.Terms != nil {
 		c.Terms = *in.Terms
@@ -57,6 +57,7 @@ type createProduct struct {
 	Unit        string `json:"unit,omitempty" jsonschema:"such as hour or item; default item"`
 	Price       string `json:"price" jsonschema:"unit price as decimal text, such as 120.50"`
 	Currency    string `json:"currency,omitempty" jsonschema:"three-letter code; default is the business currency"`
+	TaxName     string `json:"taxName,omitempty" jsonschema:"such as Sales Tax; default is the tax label of the business when taxPercent is above 0"`
 	TaxPercent  string `json:"taxPercent,omitempty" jsonschema:"default tax rate as decimal text; default 0"`
 }
 
@@ -67,7 +68,7 @@ func (in *createProduct) prepare(ctx context.Context, s *core.Service) error {
 }
 
 func (in *createProduct) apply(ctx context.Context, s *core.Service) (string, error) {
-	return s.SaveProduct(ctx, core.ProductInput{Type: in.Type, Name: in.Name, SKU: in.SKU, Description: in.Description, Unit: in.Unit, Price: in.Price, Currency: in.Currency, Tax: in.TaxPercent})
+	return s.SaveProduct(ctx, core.ProductInput{Type: in.Type, Name: in.Name, SKU: in.SKU, Description: in.Description, Unit: in.Unit, Price: in.Price, Currency: in.Currency, Tax: in.TaxPercent, TaxName: in.TaxName})
 }
 
 func (in *createProduct) summary(context.Context, *core.Service) string {
@@ -89,7 +90,8 @@ type draftItem struct {
 	UnitPrice       string `json:"unitPrice,omitempty" jsonschema:"decimal text; required without productId"`
 	DiscountPercent string `json:"discountPercent,omitempty" jsonschema:"decimal text from 0 to 100"`
 	DiscountAmount  string `json:"discountAmount,omitempty" jsonschema:"fixed discount for the line; use instead of discountPercent"`
-	TaxPercent      string `json:"taxPercent,omitempty" jsonschema:"decimal text from 0 to 100"`
+	TaxName         string `json:"taxName,omitempty" jsonschema:"such as Sales Tax; default is the tax label of the business when taxPercent is above 0"`
+	TaxPercent      string `json:"taxPercent,omitempty" jsonschema:"decimal text from 0 to 100; 0 without taxName means non-taxable"`
 }
 
 // fill completes items from the catalog.
@@ -108,7 +110,10 @@ func fill(ctx context.Context, s *core.Service, items []draftItem, currency stri
 				return problem("items", "Item %d: %s is priced in %s, but the document uses %s. Enter unitPrice.", i+1, p.Name, p.Currency, currency)
 			}
 			item.Description, item.Unit = or(item.Description, or(p.Description, p.Name)), or(item.Unit, p.Unit)
-			item.UnitPrice, item.TaxPercent = or(item.UnitPrice, p.Price.String()), or(item.TaxPercent, p.Tax.String())
+			item.UnitPrice = or(item.UnitPrice, p.Price.String())
+			if item.TaxPercent == "" {
+				item.TaxName, item.TaxPercent = or(item.TaxName, p.TaxName), p.Tax.String()
+			}
 		}
 		if item.UnitPrice == "" {
 			return problem("items", "Item %d: enter unitPrice or productId.", i+1)
@@ -121,7 +126,7 @@ func fill(ctx context.Context, s *core.Service, items []draftItem, currency stri
 func inputs(items []draftItem) []core.ItemInput {
 	out := make([]core.ItemInput, len(items))
 	for i, item := range items {
-		out[i] = core.ItemInput{ProductID: item.ProductID, Description: item.Description, Quantity: item.Quantity, Unit: item.Unit, Price: item.UnitPrice, Tax: item.TaxPercent,
+		out[i] = core.ItemInput{ProductID: item.ProductID, Description: item.Description, Quantity: item.Quantity, Unit: item.Unit, Price: item.UnitPrice, Tax: item.TaxPercent, TaxName: item.TaxName,
 			DiscountKind: money.Percent, Discount: or(item.DiscountPercent, "0")}
 		if item.DiscountAmount != "" {
 			out[i].DiscountKind, out[i].Discount = money.Fixed, item.DiscountAmount
@@ -137,6 +142,7 @@ type draftFields struct {
 	Currency      string      `json:"currency,omitempty" jsonschema:"three-letter code; default is the currency of the client"`
 	PurchaseOrder string      `json:"purchaseOrder,omitempty"`
 	Shipping      string      `json:"shipping,omitempty" jsonschema:"decimal text; default 0"`
+	TaxExempt     *bool       `json:"taxExempt,omitempty" jsonschema:"true when no tax applies; default comes from the client"`
 	Notes         string      `json:"notes,omitempty" jsonschema:"text printed on the document"`
 	Items         []draftItem `json:"items" jsonschema:"one to 500 lines"`
 }
@@ -160,12 +166,18 @@ func (in *draftFields) prepareAs(ctx context.Context, s *core.Service, kind core
 		}
 	}
 	in.Date, in.Currency, in.Shipping, in.Notes = or(in.Date, draft.Date), or(in.Currency, draft.Currency), or(in.Shipping, "0"), or(in.Notes, draft.Notes)
+	if in.TaxExempt == nil {
+		in.TaxExempt = &draft.TaxExempt
+	}
 	return fill(ctx, s, in.Items, in.Currency)
 }
 
 func (in *draftFields) input(ctx context.Context, s *core.Service, kind core.Kind) (core.DocumentInput, error) {
 	draft, err := s.NewInput(ctx, kind, in.ClientID, "")
 	draft.Date, draft.Due, draft.Currency, draft.PO, draft.Shipping, draft.Notes, draft.Items = in.Date, in.Due, in.Currency, in.PurchaseOrder, in.Shipping, in.Notes, inputs(in.Items)
+	if in.TaxExempt != nil {
+		draft.TaxExempt = *in.TaxExempt
+	}
 	return draft, err
 }
 
@@ -218,6 +230,7 @@ type updateInvoice struct {
 	Due           *string     `json:"due,omitempty" jsonschema:"new due date, YYYY-MM-DD"`
 	PurchaseOrder *string     `json:"purchaseOrder,omitempty"`
 	Shipping      *string     `json:"shipping,omitempty" jsonschema:"decimal text"`
+	TaxExempt     *bool       `json:"taxExempt,omitempty"`
 	Notes         *string     `json:"notes,omitempty"`
 	Items         []draftItem `json:"items,omitempty" jsonschema:"replaces all lines; leave out to keep them"`
 }
@@ -238,6 +251,9 @@ func (in *updateInvoice) draft(ctx context.Context, s *core.Service) (core.Docum
 		if field.value != nil {
 			*field.target = *field.value
 		}
+	}
+	if in.TaxExempt != nil {
+		draft.TaxExempt = *in.TaxExempt
 	}
 	if len(in.Items) > 0 {
 		draft.Items = inputs(in.Items)
