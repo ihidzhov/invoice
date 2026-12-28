@@ -109,4 +109,4 @@ Start with the [contribution guide](CONTRIBUTING.md) and [development setup](doc
 
 ## License
 
-The FastInvoice project license has not been specified. Bundled dependencies and assets retain their own licenses. See the [third-party notices](web/static/vendor/LICENSE-third-party) and [Tabler asset notices](web/static/vendor/tabler/README.md).
+FastInvoice is available under the [MIT License](LICENSE). Bundled dependencies and assets retain their own licenses. See the [third-party notices](web/static/vendor/LICENSE-third-party) and [Tabler asset notices](web/static/vendor/tabler/README.md).

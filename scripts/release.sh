@@ -15,7 +15,7 @@ for target in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; d
   mkdir "dist/$name"
   CGO_ENABLED=0 GOOS=$system GOARCH=$machine go build -trimpath \
     -ldflags "-s -w -X github.com/ihidzhov/invoice/internal/config.Version=$version" -o "dist/$name/$program" ./cmd/fastinvoice
-  cp README.md docs/INSTALLATION.md web/static/vendor/LICENSE-third-party "dist/$name/"
+  cp LICENSE README.md docs/INSTALLATION.md web/static/vendor/LICENSE-third-party "dist/$name/"
   if [ "$system" = windows ]; then
     (cd dist && zip -qr "$name.zip" "$name")
   else
