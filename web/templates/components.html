@@ -40,5 +40,5 @@
   <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">{{.Panel}}</h2></div></div>
     <div class="card-body"><div class="form-grid">{{range .Fields}}{{template "field" .}}{{end}}</div>
       {{- with .Error}}<p class="alert alert-danger mt-3 mb-0" id="form-error" role="alert">{{.}}</p>{{end}}</div></section>
-  {{- if .Note}}<div class="alert alert-info">{{.Note}} {{with .NoteLink}}<a href="{{.Href}}">{{.Text}}</a> to create another.{{end}}</div>{{end}}
+  {{- if .Note}}<div class="alert alert-info mt-3">{{.Note}} {{with .NoteLink}}<a href="{{.Href}}">{{.Text}}</a> to create another.{{end}}</div>{{end}}
   <div class="form-footer">{{with .Cancel}}{{template "button" .}}{{end}}<button type="submit" class="btn btn-primary"{{if .Disabled}} disabled{{end}}>{{.Submit}}</button></div></form>{{end}}

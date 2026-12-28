@@ -283,3 +283,4 @@ a { color: var(--fi-primary); }
 @media (max-width: 520px) { .trend svg.trend-wide { display: none; } .trend svg.trend-compact { display: block; } }
 .line-discount .form-control { min-width: 0; padding-inline: 8px; }
 .line-discount .form-select { flex: 0 0 58px; padding: 0 20px 0 7px; background-position: right 5px center; }
+.editor-side .form-grid { grid-template-columns: 1fr; }
