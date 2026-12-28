@@ -113,6 +113,11 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 
 func prepare(ctx context.Context, db *sql.DB, path string) error {
 	version, err := Version(ctx, db)
+	// Two processes that create the file together compete for the switch to
+	// WAL, where SQLite reports a lock at once instead of waiting.
+	for deadline := time.Now().Add(8 * time.Second); busy(err) && time.Now().Before(deadline); version, err = Version(ctx, db) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err != nil {
 		return fmt.Errorf("read the database: %w", err)
 	}
@@ -124,12 +129,17 @@ func prepare(ctx context.Context, db *sql.DB, path string) error {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
 		}
-		target := filepath.Join(folder, fmt.Sprintf("before-upgrade-v%d-%s.db", version, time.Now().UTC().Format("20060102-150405")))
+		target := filepath.Join(folder, fmt.Sprintf("before-upgrade-v%d-%s.db", version, time.Now().UTC().Format("20060102-150405.000000")))
 		if _, err := db.ExecContext(ctx, "VACUUM INTO ?", target); err != nil {
 			return fmt.Errorf("back up before upgrading: %w", err)
 		}
 	}
 	return Migrate(ctx, db, LatestVersion())
+}
+
+func busy(err error) bool {
+	var failure *sqlite.Error
+	return errors.As(err, &failure) && failure.Code()&0xff == 5 // SQLITE_BUSY
 }
 
 // OpenReadOnly opens an untrusted file, such as an uploaded backup.
@@ -156,30 +166,17 @@ func Version(ctx context.Context, db *sql.DB) (int, error) {
 	return version, err
 }
 
-// Migrate applies pending migrations up to target. Each one runs in its own
-// transaction, and the version is read again inside the write lock so that the
-// web and MCP processes can start at the same time.
+// Migrate applies pending migrations up to target in one transaction, so no
+// other process ever sees a schema between two versions. The version is read
+// inside the write lock because the web and MCP processes can start together.
 func Migrate(ctx context.Context, db *sql.DB, target int) error {
 	list, err := migrations()
 	if err != nil {
 		return err
 	}
-	current, err := Version(ctx, db)
-	if err != nil {
+	if current, err := Version(ctx, db); err != nil || current >= target {
 		return err
 	}
-	for _, m := range list {
-		if m.version <= current || m.version > target {
-			continue
-		}
-		if err := apply(ctx, db, m); err != nil {
-			return fmt.Errorf("apply migration %s: %w", m.name, err)
-		}
-	}
-	return nil
-}
-
-func apply(ctx context.Context, db *sql.DB, m migration) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -189,15 +186,20 @@ func apply(ctx context.Context, db *sql.DB, m migration) error {
 		version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT`); err != nil {
 		return err
 	}
-	var done int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations WHERE version = ?", m.version).Scan(&done); err != nil || done > 0 {
+	var current int
+	if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(version), 0) FROM schema_migrations").Scan(&current); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (?, ?, ?)", m.version, m.name, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		return err
+	for _, m := range list {
+		if m.version <= current || m.version > target {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+			return fmt.Errorf("apply migration %s: %w", m.name, err)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (?, ?, ?)", m.version, m.name, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", applicationID)); err != nil {
 		return err
