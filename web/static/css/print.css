@@ -1,0 +1,90 @@
+.paper {
+  --document-accent: #174d9b;
+  --paper-line: #d7dce5;
+  color: #17243a;
+  background: white;
+  width: min(100%, 210mm);
+  min-height: 270mm;
+  margin-inline: auto;
+  padding: clamp(17px, 5vw, 48px);
+  font: 10.5pt/1.48 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 20px #14233b16;
+}
+.paper-letter { width: min(100%, 215.9mm); min-height: 259mm; }
+.paper-header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding-bottom: 18px; border-bottom: 2px solid var(--document-accent); margin-bottom: 23px; }
+.paper-brand { display: grid; gap: 7px; color: var(--document-accent); font-weight: 720; font-size: 15pt; line-height: 1.15; }
+.paper-brand img { width: auto; height: auto; max-width: 42mm; max-height: 16mm; object-fit: contain; }
+.paper-title { text-align: right; white-space: normal; color: var(--document-accent); }
+.paper-heading { font-size: 29pt; line-height: 1.05; font-weight: 720; margin-bottom: 4px; letter-spacing: -.025em; }
+.paper-parties { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(100px, .7fr); gap: 16px; margin-bottom: 23px; }
+.paper-parties h3, .paper-note h3 { font-weight: 700; font-size: 9pt; margin: 0 0 6px; color: var(--document-accent); }
+.paper-parties section span { display: block; white-space: pre-wrap; }
+.paper-meta { margin: 0; }
+.paper-meta div + div { margin-top: 5px; }
+.paper-meta dt { font-size: 8.5pt; color: var(--document-accent); }
+.paper-meta dd { margin: 0; }
+.paper-items { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.paper-items th, .paper-items td { padding: 8px 5px; border-bottom: 1px solid var(--paper-line); text-align: right; vertical-align: top; }
+.paper-items th { font-size: 8.5pt; font-weight: 700; color: var(--document-accent); }
+.paper-items th:first-child { width: 42%; }
+.paper-items th:last-child { width: 15%; }
+.paper-items th:first-child, .paper-items td:first-child { text-align: left; }
+.paper-items .paper-continuation td { border-bottom-color: #edf0f5; white-space: pre-wrap; }
+.document-summary { margin: 0; font-variant-numeric: tabular-nums; }
+.document-summary > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 0; }
+.document-summary dt { font-weight: 500; }
+.document-summary dd { margin: 0; text-align: right; }
+.document-summary .sum-total, .document-summary .sum-balance { border-top: 1px solid var(--fi-line); font-weight: 700; margin-top: 4px; padding-top: 7px; }
+.document-summary :is(.sum-total,.sum-balance) dt { font-weight: 700; }
+.paper .document-summary { margin: 14px 0 20px auto; width: min(100%, 250px); }
+.paper .document-summary dt, .paper .document-summary dd { min-width: 0; }
+.paper .document-summary .sum-balance { color: var(--document-accent); border-color: var(--paper-line); font-size: 13pt; }
+.paper .receipt-summary { margin: 20px 0; width: min(100%, 400px); }
+.paper-notes { display: grid; gap: 13px; }
+.paper-note div { white-space: pre-wrap; }
+.template-classic { font-family: Georgia, "Times New Roman", serif; }
+.template-classic .paper-header { border: double #38445a; border-width: 0 0 4px; }
+.template-classic .paper-heading { font-weight: 500; }
+.template-classic .paper-items th { border-top: 1px solid #53627a; border-bottom: 1px solid #53627a; }
+.template-modern .paper-header { border-top: 5px solid var(--document-accent); border-bottom: 1px solid var(--paper-line); padding-top: 18px; }
+.template-modern .paper-items th { background: #eaf1fa; }
+.template-minimal .paper-header { flex-direction: row-reverse; border: 0; }
+.template-minimal .paper-brand { text-align: right; justify-items: end; font-size: 12pt; }
+.template-minimal .paper-title { text-align: left; }
+.template-minimal .paper-heading { font-weight: 420; }
+.template-minimal .paper-items th { border-bottom: 2px solid #333; }
+.template-corporate .paper-header { padding: 15px; background: var(--document-accent); border: 0; }
+.template-corporate .paper-brand, .template-corporate .paper-title { color: white; }
+.template-corporate .paper-parties { border: 1px solid var(--paper-line); padding: 13px; }
+.template-corporate .paper-items th, .template-corporate .paper-items td { border: 1px solid var(--paper-line); }
+.template-compact { font-size: 9pt; }
+.template-compact .paper-heading { font-size: 21pt; }
+.template-compact .paper-header, .template-compact .paper-parties { margin-bottom: 13px; }
+.template-compact .paper-header { padding-bottom: 8px; }
+.template-compact .paper-items td, .template-compact .paper-items th { padding-block: 4px; }
+.template-compact .paper-items tr:nth-child(even) { background: #f3f5f8; }
+@media screen and (max-width: 520px) {
+  .paper { font-size: 8pt; min-height: 0; }
+  .paper-heading { font-size: 20pt; }
+  .paper-brand { font-size: 10pt; }
+  .paper-parties { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .paper-meta { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
+  .paper-meta div + div { margin-top: 0; }
+  .paper-items th, .paper-items td { font-size: 7pt; padding-inline: 2px; }
+}
+@page { size: A4; margin: 13mm 14mm 15mm; }
+@media print {
+  html, body { background: white !important; color: #17243a !important; }
+  .workspace, .workspace.rail, .workspace-main { display: block; min-height: 0; }
+  .sidebar, .topbar, .nav-scrim, .app-dialog, .toast-stack, .skip-link, .page-actions, .print-toolbar,
+  .document-preview-page > :not(.print-sheet), .report-page .report-controls { display: none !important; }
+  .content { width: auto; max-width: none; margin: 0; padding: 0; }
+  .paper { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .paper-header, .paper-parties, .paper .document-summary { break-inside: avoid; }
+  .paper-items thead { display: table-header-group; }
+  .paper-items tr { break-inside: avoid; }
+  .paper-note h3 { break-after: avoid; }
+  .report-page .card, .report-page .table { background: white !important; color: #17243a !important; box-shadow: none; }
+  .report-page .table-responsive { overflow: visible; }
+}
