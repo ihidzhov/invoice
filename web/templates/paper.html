@@ -1,0 +1,17 @@
+{{define "party"}}<b>{{.Name}}</b>{{range .Lines}}<span>{{.}}</span>{{end}}{{end}}
+{{define "paper"}}<article class="paper template-{{.Theme}}{{if .Letter}} paper-letter{{end}}" style="--document-accent:{{.Accent}}">
+  <header class="paper-header"><div class="paper-brand">{{with .LogoID}}<img src="{{asset .}}" alt="Company logo">{{end}}<span>{{.Business}}</span></div>
+    <div class="paper-title"><div class="paper-heading">{{.Heading}}</div><div>{{.Number}}</div></div></header>
+  <div class="paper-parties">
+    <section><h3>{{.From.Title}}</h3>{{template "party" .From}}</section>
+    <section><h3>{{.To.Title}}</h3>{{template "party" .To}}</section>
+    <dl class="paper-meta">{{range .Meta}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+  </div>
+  {{- if not .Receipt}}<table class="paper-items"><thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Disc.</th><th scope="col">Tax</th><th scope="col">Amount</th></tr></thead><tbody>
+    {{- range .Items}}<tr><td>{{with .Product}}<b>{{.}}</b><br>{{end}}{{.Text}}</td><td>{{.Quantity}}</td><td>{{.Price}}</td><td>{{.Discount}}</td><td>{{.Tax}}</td><td>{{.Amount}}</td></tr>
+      {{- range .Rest}}<tr class="paper-continuation"><td colspan="6">{{.}}</td></tr>{{end}}{{end}}</tbody></table>{{end}}
+  <footer class="paper-closing">
+    <dl class="document-summary{{if .Receipt}} receipt-summary{{end}}">{{range .Summary}}<div{{with .Class}} class="{{.}}"{{end}}><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+    <div class="paper-notes">{{range .Notes}}<div class="paper-note"><h3>{{.Label}}</h3><div>{{.Value}}</div></div>{{end}}</div>
+  </footer>
+</article>{{end}}

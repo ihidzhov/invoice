@@ -1,0 +1,15 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}
+<div class="document-detail-layout"><div class="stack">
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Overview</h2></div>{{badge .Status}}</div>{{template "details" .Overview}}</section>
+  {{- if not .Received}}
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Line items</h2></div></div><div class="table-responsive" tabindex="0" role="region" aria-label="Line items"><table class="table table-vcenter"><thead><tr><th>Description</th><th>Quantity</th><th>Tax</th><th class="text-end">Amount</th></tr></thead><tbody>
+    {{- range .Items}}<tr><td class="wrap-cell">{{.Text}}</td><td>{{.Quantity}}</td><td>{{.Tax}}</td><td class="text-end numeric">{{.Amount}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+  {{- if .HasMoney}}
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Payments and credits</h2></div></div>
+    {{- if .Linked}}<div class="card-body linked-records">{{range .Linked}}<a href="{{.Href}}">{{.Text}}</a>{{end}}</div>
+    {{- else}}{{template "empty" dict "title" "No payments or credits yet" "text" "Recorded adjustments appear here."}}{{end}}</section>{{end}}</div>
+<div class="stack">
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">{{if .Received}}Amount received{{else}}Totals{{end}}</h2></div></div><div class="card-body">
+    {{- if .Received}}<strong class="metric-value">{{.Received}}</strong>{{else}}{{template "summary" .Summary}}{{end}}</div></section>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Document actions</h2></div></div><div class="card-body document-action-list">
+    {{- range .Actions}}{{template "button" .}}{{end}}</div></section></div></div>{{end}}{{end}}

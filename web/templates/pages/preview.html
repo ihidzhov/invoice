@@ -1,0 +1,8 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}
+<style>@page { size: {{if .Paper.Letter}}letter{{else}}A4{{end}}; }</style>
+<form class="print-toolbar card card-body" method="get" action="{{.Path}}" data-auto-submit>
+  <label class="date-filter">Template<select class="form-select" name="template">{{template "options" .Template}}</select></label>
+  <label class="date-filter">Paper size<select class="form-select" name="paper">{{template "options" .Size}}</select></label>
+  <noscript><button class="btn btn-outline-secondary" type="submit">Apply</button></noscript>
+  <small class="text-secondary">Preview settings apply to this print session.</small></form>
+<div class="print-sheet"{{if .AutoPrint}} data-auto-print{{end}}>{{template "paper" .Paper}}</div>{{end}}{{end}}

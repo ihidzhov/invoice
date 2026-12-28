@@ -1,0 +1,29 @@
+{{define "chart"}}<svg class="trend-{{.Suffix}}" viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-labelledby="trend-title-{{.Suffix}} trend-desc-{{.Suffix}}">
+  <title id="trend-title-{{.Suffix}}">Monthly payments and expenses</title><desc id="trend-desc-{{.Suffix}}">{{.Description}}</desc>
+  {{- $c := .}}{{range .Grid}}<line x1="{{$c.Left}}" y1="{{.Y}}" x2="{{$c.Right}}" y2="{{.Y}}" class="chart-grid"/><text x="{{.TextX}}" y="{{.TextY}}" text-anchor="end">{{.Label}}</text>{{end}}
+  <path d="{{.Area}}" class="chart-area"/><path d="{{.Payments}}" class="chart-line"/><path d="{{.Expenses}}" class="chart-line chart-expense"/>
+  {{- range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="20" height="{{.Height}}" rx="2" fill="{{.Fill}}"/>{{end}}
+  {{- range .Points}}<circle cx="{{.X}}" cy="{{.Y}}" r="3.6" class="chart-point"><title>{{.Title}}</title></circle>{{end}}
+  {{- range .Labels}}<text x="{{.X}}" y="{{$c.LabelY}}" text-anchor="middle">{{.Text}}</text>{{end}}</svg>{{end}}
+{{define "page"}}{{with .Data}}
+<div class="page-heading"><div><h1>Dashboard</h1><p>Track invoices, payments and business cash flow.</p></div><div class="page-actions">
+  <form class="dashboard-controls" id="dashboard-form" method="get" action="/" data-auto-submit><label class="range-control">{{icon "calendar"}}<select class="form-select" name="range" aria-label="Date range">{{template "options" .Range}}</select></label>
+    <select class="form-select currency-select" name="currency" aria-label="Currency">{{template "options" .Currency}}</select>
+    <noscript><button class="btn btn-outline-secondary" type="submit">Apply</button></noscript>
+    <a class="btn btn-primary" href="/invoices/new">{{icon "plus"}}New invoice</a></form></div></div>
+{{- if .Custom}}<div class="dashboard-custom card card-body mb-3">{{template "date-filter" dict "label" "From" "name" "from" "value" .From "form" "dashboard-form"}}{{template "date-filter" dict "label" "To" "name" "to" "value" .To "form" "dashboard-form"}}</div>{{end}}
+{{- if .Error}}<div class="alert alert-warning" role="alert">{{.Error}}</div>{{else}}
+<div class="stack"><div class="metric-grid">
+  {{- range .Metrics}}<section class="card metric"><div class="metric-heading"><h2>{{.Label}}</h2><span class="metric-icon {{.Tone}}">{{icon .Icon}}</span></div><strong class="metric-value">{{.Value}}</strong><small>{{.Hint}}</small></section>{{end}}
+</div><div class="dashboard-grid">
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Revenue overview</h2><div class="text-secondary small mt-1">{{.ChartNote}}</div></div><a class="btn btn-outline-secondary" href="/reports">View reports</a></div>
+    <figure class="trend mb-0">{{range .Charts}}{{template "chart" .}}{{end}}<figcaption class="chart-legend"><span><i></i>Payments received</span><span><i></i>Expenses</span></figcaption></figure></section>
+  <div class="stack"><section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Upcoming due dates</h2><div class="text-secondary small mt-1">Open balances due in the next 30 days</div></div></div>
+    {{- if .Upcoming}}<ul class="plain-list due-list">{{range .Upcoming}}<li><span class="due-icon">{{icon "calendar"}}</span><div><a class="record-link" href="{{.Href}}">{{.Number}}</a><small>{{.Client}}</small></div><div class="text-end"><strong>{{.Amount}}</strong><small>{{.When}}</small></div></li>{{end}}</ul>
+    {{- else}}{{template "empty" dict "title" "No upcoming due dates" "text" "Open invoices due within 30 days appear here."}}{{end}}</section>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Quick actions</h2></div></div><div class="dashboard-shortcuts"><a class="btn btn-outline-secondary" href="/payments/new">{{icon "credit-card"}}Record payment</a><a class="btn btn-outline-secondary" href="/clients/new">{{icon "users"}}Add client</a></div></section></div>
+</div><div class="dashboard-grid">
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Recent invoices</h2></div><a class="btn btn-outline-secondary" href="/invoices">View invoices</a></div>{{template "table" .Recent}}</section>
+  <div class="stack"><section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Recent payments</h2></div></div>{{template "table" .Payments}}</section>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Top clients</h2></div></div>{{template "table" .Clients}}</section></div>
+</div>{{if not .Setup}}<div class="workspace-note">{{icon "building"}} <span>Set up your business to show your details on new documents.</span><a class="btn btn-outline-secondary" href="/setup">Set up business</a></div>{{end}}</div>{{end}}{{end}}{{end}}

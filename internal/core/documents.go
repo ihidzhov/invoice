@@ -799,3 +799,15 @@ func (s *Service) Documents(ctx context.Context, kind Kind, f Filter) (List[Docu
 	}
 	return runList(ctx, s.db, l, f, scanDocumentRow)
 }
+
+// InvoiceCredits lists every credit note of one invoice, drafts included.
+func (s *Service) InvoiceCredits(ctx context.Context, invoiceID string) ([]DocumentRow, error) {
+	actor, err := auth.Authorize(ctx, auth.Read)
+	if err != nil {
+		return nil, err
+	}
+	l := documentRows(Credits, actor.OwnerID, "")
+	l.and("invoice_id = ?", invoiceID)
+	list, err := runList(ctx, s.db, l, Filter{Sort: "date"}, scanDocumentRow)
+	return list.Rows, err
+}

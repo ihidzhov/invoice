@@ -1,0 +1,12 @@
+{{define "page"}}{{with .Data}}
+<div class="page-heading"><div><h1>Reports</h1><p>Review sales, cash flow, outstanding balances and tax by currency.</p></div><div class="page-actions"><div class="page-actions">
+  {{- if .CSV}}<a class="btn btn-outline-secondary" href="{{.CSV}}" download>{{icon "download"}}Export CSV</a><button class="btn btn-primary" type="button" data-print>{{icon "printer"}}Print report</button>
+  {{- else}}<button class="btn btn-outline-secondary" type="button" disabled>{{icon "download"}}Export CSV</button><button class="btn btn-primary" type="button" disabled>{{icon "printer"}}Print report</button>{{end}}</div></div></div>
+<form class="card card-body report-controls mb-3" method="get" action="/reports" data-auto-submit><label class="date-filter"><span>Report</span><select name="report" class="form-select">{{template "options" .Report}}</select></label>
+  {{template "date-filter" dict "label" "From" "name" "from" "value" .From}}
+  {{template "date-filter" dict "label" "To" "name" "to" "value" .To}}<label class="date-filter"><span>Currency</span><select class="form-select currency-select" name="currency" aria-label="Currency">{{template "options" .Currency}}</select></label>
+  <noscript><button class="btn btn-outline-secondary" type="submit">Apply</button></noscript></form>
+{{- if .Error}}<p class="alert alert-warning" role="alert">{{.Error}}</p>{{else}}
+<div class="stack"><section class="card"><div class="card-header panel-header"><div><h2 class="card-title">{{.Title}}</h2><div class="text-secondary small mt-1">{{.Period}}</div></div></div><div class="report-total"><span>Total · {{.Unit}}</span><strong>{{.Total}}</strong></div>
+  {{- with .Bars}}<div class="report-bars">{{range .}}<div><span>{{.Label}}</span><meter min="0" max="{{.Max}}" value="{{.Amount}}" aria-label="{{.Label}} {{.Value}}"></meter><strong>{{.Value}}</strong></div>{{end}}</div>{{end}}</section>
+<section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Report breakdown</h2></div></div>{{template "table" .Table}}</section></div>{{end}}{{end}}{{end}}

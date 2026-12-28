@@ -1,0 +1,17 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}
+<div class="stack"><div class="system-grid">
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Backup and export</h2></div></div><div class="card-body"><p>A backup is a complete copy of your workspace. The export is a readable JSON file with the same records.</p><div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="submit" form="actions" formaction="/backups">{{icon "database"}}Create backup</button><a class="btn btn-outline-secondary" href="/data/export" download>{{icon "download"}}Export application data</a></div></div></section>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Restore or import</h2></div></div><div class="card-body"><p>Restore a FastInvoice backup or import exported data. Both operations replace the current workspace.</p><div class="d-flex gap-2 flex-wrap">
+    <button class="btn btn-outline-danger" type="button" data-upload="Restore a backup file">Restore backup</button><button class="btn btn-outline-secondary" type="button" data-upload="Import application data">Import application data</button></div></div></section></div>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Backup history</h2><div class="text-secondary small mt-1 text-break">Saved in {{.Folder}}</div></div></div>
+    {{- if .History}}<div class="table-responsive" tabindex="0" role="region" aria-label="Backup history"><table class="table table-vcenter"><thead><tr><th>Created</th><th>Type</th><th>Records</th><th>Size</th><th>Actions</th></tr></thead><tbody>
+      {{- range .History}}<tr><td>{{.Created}}</td><td>{{.Kind}}</td><td>{{.Info.Records}}</td><td>{{.Detail}}</td><td>
+        {{- if .Info.Missing}}<span class="text-secondary">The file is no longer in the folder</span>{{else}}<a class="btn btn-outline-secondary" href="/backups/{{.Info.ID}}/download" download>{{icon "download"}}Download</a>
+        <button class="btn btn-outline-secondary" type="submit" form="inspect-stored" name="backup" value="{{.Info.ID}}">Restore</button>{{end}}</td></tr>{{end}}</tbody></table></div>
+    {{- else}}{{template "empty" dict "title" "No saved backups" "text" "Create a backup or export a copy to a file."}}{{end}}</section>
+  <section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Automatic backups</h2></div></div><form id="backup-schedule" class="card-body form-grid" method="post" action="/backup/schedule"><input type="hidden" name="csrf" value="{{csrf}}">
+    {{- range .Schedule}}{{template "field" .}}{{end}}<p class="form-hint span-full mb-0">Automatic backups are created while FastInvoice is running. They are stored on this computer, so keep another copy elsewhere.</p><div class="span-full"><button type="submit" class="btn btn-primary">Save schedule</button></div></form></section>
+</div>
+<form id="inspect-stored" method="post" action="/backup/inspect" hidden><input type="hidden" name="csrf" value="{{csrf}}"></form>
+<template id="upload-form"><p>Choose a FastInvoice backup (.zip) or data file (.json). You will review the replacement before it is applied.</p><div class="field"><label class="form-label" for="workspace-file">Workspace file</label><input class="form-control" type="file" id="workspace-file" name="workspace" accept=".zip,.json,application/zip,application/json" required></div></template>{{end}}{{end}}

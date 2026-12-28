@@ -1,0 +1,52 @@
+{{define "layout"}}<!doctype html>
+<html lang="en" data-bs-theme="{{.Theme}}" data-theme="{{.Settings.Theme}}" style="--fi-primary:{{.Settings.Accent}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="csrf" content="{{csrf}}">
+  <title>{{if and .Heading.Title (ne .Heading.Title .Title)}}{{.Heading.Title}} · {{end}}{{.Title}} · FastInvoice</title>
+  <link rel="icon" href="{{.Assets}}images/fastinvoice.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{.Assets}}vendor/tabler/tabler.min.css">
+  <link rel="stylesheet" href="{{.Assets}}css/app.css">
+  <link rel="stylesheet" href="{{.Assets}}css/print.css">
+  <script src="{{.Assets}}js/theme.js"></script>
+  <script type="module" src="{{.Assets}}js/app.js"></script>
+  {{- block "scripts" .}}{{end}}
+</head>
+<body data-page="{{.Active}}" data-icons="{{.Assets}}vendor/tabler/icons/">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="workspace" id="workspace">
+    <button class="nav-scrim" type="button" aria-label="Close navigation"></button>
+    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+      <a class="brand" href="/"><img src="{{.Assets}}images/fastinvoice.svg" alt="" width="34" height="34"><b>FastInvoice</b></a>
+      <nav>
+        {{- range .Navigation}}<div class="nav-group"><div class="nav-caption">{{.Name}}</div>
+          {{- range .Items}}<a class="side-link{{if eq .Key $.Active}} active{{end}}" href="{{.Href}}" title="{{.Text}}"{{if eq .Key $.Active}} aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Text}}</span></a>{{end}}</div>
+        {{- end}}</nav>
+      <div class="side-foot"><span class="local-dot"></span><span class="side-mode">Local workspace</span><small>v{{.AppVersion}}</small></div>
+    </aside>
+    <div class="workspace-main">
+      <header id="topbar" class="topbar">
+        <div class="header-left"><button type="button" class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar">{{icon "layout-sidebar"}}</button>
+          <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Workspace</a><span aria-hidden="true">/</span><span aria-current="page">{{.Title}}</span></nav></div>
+        <div class="header-right"><button type="button" class="search-trigger" id="global-search" aria-label="Search workspace">{{icon "search"}}<span>Search…</span><kbd>{{if .Mac}}⌘{{else}}Ctrl {{end}}K</kbd></button>
+          <details class="nav-menu"><summary class="btn btn-primary" aria-label="Quick create">{{icon "plus"}}<span class="quick-text">Create</span>{{icon "chevron-down"}}</summary>
+            <div class="menu-items"><a href="/invoices/new">New invoice</a><a href="/quotes/new">New quote</a><a href="/clients/new">New client</a><a href="/payments/new">New payment</a><a href="/expenses/new">New expense</a></div></details>
+          <button type="button" class="icon-btn" id="theme-button" aria-label="{{if eq .Theme "dark"}}Switch to light mode{{else}}Switch to dark mode{{end}}">{{if eq .Theme "dark"}}{{icon "sun"}}{{else}}{{icon "moon"}}{{end}}</button>
+          <details class="nav-menu profile-menu"><summary class="profile-button" aria-label="Business profile"><span class="profile-avatar">{{.Initials}}</span>
+            <span class="profile-text"><strong>{{.Business}}</strong><small>{{if .Demo}}Demo workspace{{else}}Local mode{{end}}</small></span>{{icon "chevron-down"}}</summary>
+            <div class="menu-items"><a href="/settings/business">Business profile</a><a href="/setup">First-run setup</a><a href="/backup">Backup &amp; restore</a>
+              <button type="submit" form="actions" formaction="/quit" data-confirm="FastInvoice stops running on this computer. Your data stays saved." data-confirm-title="Quit FastInvoice?" data-confirm-label="Quit">Quit FastInvoice</button></div></details></div>
+      </header>
+      <main id="main" class="content{{with .MainClass}} {{.}}{{end}}" tabindex="-1">
+        <noscript><p class="alert alert-warning">Enable JavaScript to use search, line items and dialogs.</p></noscript>
+        {{template "page" .}}
+      </main>
+    </div>
+  </div>
+  <form id="actions" method="post" hidden><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="version" value="{{.Version}}"></form>
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite">{{with .Flash}}<div class="local-toast{{if .Error}} error{{end}}">{{.Message}}</div>{{end}}</div>
+  <dialog id="dialog" class="app-dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>{{end}}

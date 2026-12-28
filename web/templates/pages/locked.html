@@ -1,0 +1,18 @@
+{{define "plain-head"}}<!doctype html>
+<html lang="en" data-bs-theme="light" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastInvoice</title>
+  <link rel="icon" href="{{.Assets}}images/fastinvoice.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{.Assets}}vendor/tabler/tabler.min.css">
+  <link rel="stylesheet" href="{{.Assets}}css/app.css">
+  <script src="{{.Assets}}js/theme.js"></script>
+</head>{{end}}
+{{define "locked"}}{{template "plain-head" .}}
+<body><main class="content setup-wrap"><section class="card"><div class="card-header panel-header"><h1 class="card-title">Open FastInvoice from the application</h1></div><div class="card-body">
+  <p>This browser is not connected to your workspace yet. Start FastInvoice again. It finds the running copy and opens a connected window here.</p>
+  <p>In a terminal, run <code>fastinvoice</code>.</p><a class="btn btn-primary" href="{{.Target}}">Try again</a></div></section></main></body></html>{{end}}
+{{define "stopped"}}{{template "plain-head" .}}
+<body><main class="content setup-wrap"><section class="card"><div class="card-header panel-header"><h1 class="card-title">FastInvoice has stopped</h1></div><div class="card-body">
+  <p class="mb-0">Your data is saved. You can close this window. Start the application again to continue.</p></div></section></main></body></html>{{end}}

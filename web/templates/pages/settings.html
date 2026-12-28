@@ -1,0 +1,7 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}{{template "tabs" dict "label" "Settings sections" "tabs" .Tabs}}
+{{- if eq .Section "about"}}<section class="card"><div class="card-header panel-header"><div><h2 class="card-title">About FastInvoice</h2></div></div><div class="card-body"><h3>FastInvoice {{.Version}}</h3>
+  <p>Local Mode. Your workspace is stored in a database on this computer.</p><div class="d-flex flex-wrap gap-2">
+  <a class="btn btn-outline-secondary" href="https://fastinvoicepdf.com/" rel="noreferrer">Project website</a><a class="btn btn-outline-secondary" href="https://github.com/ihidzhov/invoice" rel="noreferrer">GitHub repository</a>
+  <a class="btn btn-outline-secondary" href="{{$.Assets}}vendor/tabler/LICENSE">Tabler MIT license</a><a class="btn btn-outline-secondary" href="{{$.Assets}}vendor/tabler/LICENSE-icons">Tabler Icons MIT license</a><a class="btn btn-outline-secondary" href="{{$.Assets}}vendor/LICENSE-third-party">Fonts and libraries</a></div></div></section>
+{{- else}}{{template "record-form" .Form}}
+{{- with .Paper}}<section class="card directory-form mt-3"><div class="card-header"><h2 class="card-title">Document preview</h2></div><div id="appearance-paper" class="appearance-paper">{{template "paper" .}}</div></section>{{end}}{{end}}{{end}}{{end}}

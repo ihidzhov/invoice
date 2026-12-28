@@ -1,0 +1,5 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}{{template "tabs" dict "label" "Client sections" "tabs" .Tabs}}
+<section class="card"><div class="card-header panel-header"><div><h2 class="card-title">{{.Title}}</h2></div>{{badge .Status}}</div>
+  {{- if .Details}}{{template "details" .Details}}{{end}}
+  {{- if .List}}<ul class="plain-list client-list">{{range .List}}<li>{{if .Href}}<a class="record-link" href="{{.Href}}">{{.Text}}</a>{{else}}<span>{{.Text}}</span>{{end}}<span>{{.Middle}}</span><span>{{.End}}</span></li>{{end}}</ul>
+  {{- else if .Empty}}{{template "empty" dict "title" .Empty "text" "Related records will appear here."}}{{end}}</section>{{end}}{{end}}

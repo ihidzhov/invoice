@@ -1,0 +1,7 @@
+{{define "page"}}{{template "heading" .Heading}}{{with .Data}}<div class="stack">
+<section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Details</h2></div>{{with .Status}}{{badge .}}{{end}}</div>{{template "details" .Details}}</section>
+{{- with .Reverse}}
+<section class="card"><div class="card-header panel-header"><div><h2 class="card-title">Reverse payment</h2><div class="text-secondary small mt-1">Use this for a payment that was recorded by mistake or returned. The record stays in your history.</div></div></div>
+  <form class="card-body form-grid" method="post" action="{{.}}"><input type="hidden" name="csrf" value="{{csrf}}">
+    <div class="field"><label class="form-label" for="reason">Reason</label><input class="form-control" id="reason" name="reason" type="text" maxlength="200" required></div>
+    <div class="align-self-end"><button class="btn btn-outline-danger" type="submit" data-confirm="The amount is added back to the invoice balance and a linked receipt becomes void. This cannot be undone." data-confirm-title="Reverse payment?" data-confirm-label="Reverse payment" data-danger>Reverse payment</button></div></form></section>{{end}}</div>{{end}}{{end}}
