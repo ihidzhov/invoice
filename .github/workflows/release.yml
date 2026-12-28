@@ -1,0 +1,35 @@
+name: Release build
+
+# Builds archives and checksums as workflow artifacts. Publishing a GitHub
+# release stays a manual decision.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without v, such as 0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build archives and checksums
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: scripts/release.sh "${VERSION#v}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fastinvoice-release
+          path: dist/
+          if-no-files-found: error
