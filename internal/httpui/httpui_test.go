@@ -4,23 +4,60 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/ihidzhov/invoice/internal/auth"
 	"github.com/ihidzhov/invoice/internal/backup"
 	"github.com/ihidzhov/invoice/internal/core"
 	"github.com/ihidzhov/invoice/internal/database"
 )
+
+func TestPluginCommandPassesPathsLiterally(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher test")
+	}
+	data := `directory with spaces; $(exit 4) and 'quotes'`
+	command, args := pluginCommand("darwin", "/bin/echo", data)
+	out, err := exec.Command(command, args...).Output()
+	if err != nil || string(out) != "mcp --data-dir "+data+"\n" {
+		t.Fatalf("launcher output %q, error %v", out, err)
+	}
+}
+
+func TestWindowsPluginCommandEscapesPaths(t *testing.T) {
+	command, args := pluginCommand("windows", `C:\Users\O'Brien\FastInvoice.exe`, `C:\Data & bills`)
+	if command != "powershell.exe" || len(args) != 5 || args[3] != "-EncodedCommand" {
+		t.Fatalf("unexpected Windows launcher: %s %q", command, args)
+	}
+	encoded, err := base64.StdEncoding.DecodeString(args[4])
+	if err != nil || len(encoded)%2 != 0 {
+		t.Fatalf("invalid encoded script: %v", err)
+	}
+	units := make([]uint16, len(encoded)/2)
+	for i := range units {
+		units[i] = binary.LittleEndian.Uint16(encoded[i*2:])
+	}
+	want := `& 'C:\Users\O''Brien\FastInvoice.exe' 'mcp' '--data-dir' 'C:\Data & bills'; exit $LASTEXITCODE`
+	if script := string(utf16.Decode(units)); script != want {
+		t.Fatalf("unexpected script %q", script)
+	}
+}
 
 func TestChatGPTPluginDownload(t *testing.T) {
 	a := newApp(t)
@@ -66,7 +103,8 @@ func TestChatGPTPluginDownload(t *testing.T) {
 			t.Fatal(err)
 		}
 		server := config.Servers["fastinvoice"]
-		if server.Command != a.server.Executable || len(server.Args) != 3 || server.Args[0] != "mcp" || server.Args[1] != "--data-dir" || server.Args[2] != a.server.DataDir {
+		command, args := pluginCommand(runtime.GOOS, a.server.Executable, a.server.DataDir)
+		if server.Command != command || !slices.Equal(server.Args, args) {
 			t.Fatalf("%s has incorrect server configuration: %+v", name, server)
 		}
 	}
@@ -89,7 +127,8 @@ func TestChatGPTPluginDownload(t *testing.T) {
 			}
 			err = json.NewDecoder(f).Decode(&config)
 			f.Close()
-			if err != nil || len(config.Servers["fastinvoice"].Args) != 1 || config.Servers["fastinvoice"].Args[0] != "mcp" {
+			_, args := pluginCommand(runtime.GOOS, a.server.Executable, "")
+			if err != nil || !slices.Equal(config.Servers["fastinvoice"].Args, args) {
 				t.Fatalf("default data folder arguments: %+v, %v", config, err)
 			}
 		}

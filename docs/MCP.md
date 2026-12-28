@@ -60,7 +60,7 @@ The ZIP is generated for this installation, including its executable path and an
 
 ### What has been tested
 
-The server was tested as a real process with the official Go MCP SDK client and with a plain JSON-RPC client. The generated ZIP and its import in ChatGPT Desktop have not yet been verified end to end. The other settings have not been tested in Claude Desktop or Claude Code with this version.
+The server was tested as a real process with the official Go MCP SDK client and with a plain JSON-RPC client. The generated plugin was installed in an isolated Codex marketplace and its macOS launcher was tested against a real MCP process. Import in ChatGPT Desktop and execution on Windows have not yet been verified end to end. The other settings have not been tested in Claude Desktop or Claude Code with this version.
 
 ## Tools
 

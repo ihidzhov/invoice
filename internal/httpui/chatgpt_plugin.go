@@ -3,21 +3,46 @@ package httpui
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime"
+	"strings"
+	"unicode/utf16"
 )
+
+// pluginCommand keeps the portable command field free of absolute paths.
+// Arguments to the POSIX shell are passed separately, avoiding shell parsing.
+func pluginCommand(goos, executable, dataDir string) (string, []string) {
+	args := []string{executable, "mcp"}
+	if dataDir != "" {
+		args = append(args, "--data-dir", dataDir)
+	}
+	if goos != "windows" {
+		return "sh", append([]string{"-c", `exec "$@"`, "fastinvoice"}, args...)
+	}
+	// An encoded PowerShell command avoids interpreting characters from paths as code.
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = "'" + strings.ReplaceAll(arg, "'", "''") + "'"
+	}
+	script := "& " + strings.Join(quoted, " ") + "; exit $LASTEXITCODE"
+	var encoded bytes.Buffer
+	for _, unit := range utf16.Encode([]rune(script)) {
+		_ = binary.Write(&encoded, binary.LittleEndian, unit)
+	}
+	return "powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(encoded.Bytes())}
+}
 
 // chatGPTPlugin packages the executable and workspace paths of this installation.
 func (s *Server) chatGPTPlugin(w http.ResponseWriter, r *http.Request) error {
 	if s.Executable == "" {
 		return fmt.Errorf("FastInvoice executable path is unavailable")
 	}
-	args := []string{"mcp"}
-	if s.DataDir != "" {
-		args = append(args, "--data-dir", s.DataDir)
-	}
-	server := map[string]any{"type": "stdio", "command": s.Executable, "args": args}
+	command, args := pluginCommand(runtime.GOOS, s.Executable, s.DataDir)
+	server := map[string]any{"type": "stdio", "command": command, "args": args}
 	interfaceInfo := map[string]any{
 		"displayName": "FastInvoice", "shortDescription": "Ask about your invoices",
 		"longDescription": "Connect to FastInvoice on this computer to read records and prepare drafts.",
