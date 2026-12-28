@@ -20,7 +20,7 @@ All routes need a connected browser, except static files, `/session` and the sig
 | Settings | `GET` and `POST /settings/{section}`, `GET /settings/appearance/preview`, `POST /theme` |
 | Setup | `GET` and `POST /setup` |
 | Backup | `GET /backup`, `POST /backups`, `GET /backups/{id}/download`, `GET /data/export`, `POST /backup/inspect`, `/backup/restore`, `/backup/schedule` |
-| MCP | `GET` and `POST /settings/mcp`, `POST /settings/mcp/requests/{id}/approve` or `/reject` |
+| MCP | `GET` and `POST /settings/mcp`, `GET /settings/mcp/chatgpt-plugin.zip`, `POST /settings/mcp/requests/{id}/approve` or `/reject` |
 | Logos | `POST /logos`, `GET /assets/{id}` |
 | Session | `GET /session?token=`, `POST /quit` |
 | Second start and `stop` | `POST /-/control/launch`, `POST /-/control/stop`, signed with the session key |

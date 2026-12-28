@@ -52,22 +52,15 @@ This adds it for the current project. Put `--scope user` before the name to use 
 
 ### ChatGPT Desktop
 
-1. Open **Settings → MCP servers → Add server**. If you do not see **MCP servers**, open **Settings → Plugins**, press the add button on the MCP tab and choose **Add MCP server**. ChatGPT can show either layout.
-2. Name it `fastinvoice` and choose **STDIO**.
-3. Enter the full path to the program in **Command to launch**, and `mcp` as a separate argument.
-4. Save, then quit and reopen ChatGPT.
+1. In FastInvoice, open **AI & MCP**, select **ChatGPT Desktop**, and download the plugin ZIP.
+2. If the option is available for your ChatGPT account, open **Plugins** in ChatGPT on the web and choose **Add ZIP file**. Select the downloaded ZIP.
+3. Open ChatGPT Desktop and start a new conversation with the FastInvoice plugin. Enable the desired permissions in FastInvoice under **AI & MCP**.
 
-If you have the Codex command line tool, this command does the same, because both use the same settings:
-
-```sh
-codex mcp add fastinvoice -- /path/to/fastinvoice mcp
-```
-
-ChatGPT on the web cannot start programs on your computer. See the [official guide](https://learn.chatgpt.com/docs/extend/mcp).
+The ZIP is generated for this installation, including its executable path and any non-default data folder. It does not contain FastInvoice or your records. Regenerate and re-import it if those paths change; avoid sharing it because it contains local paths. The local server requires ChatGPT Desktop on the same computer. ZIP import depends on account and workspace availability. See [OpenAI's plugin guide](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt).
 
 ### What has been tested
 
-The server was tested as a real process with the official Go MCP SDK client and with a plain JSON-RPC client. The settings above follow the documentation of each product. They have **not** been tested in Claude Desktop, Claude Code or ChatGPT Desktop with this version.
+The server was tested as a real process with the official Go MCP SDK client and with a plain JSON-RPC client. The generated ZIP and its import in ChatGPT Desktop have not yet been verified end to end. The other settings have not been tested in Claude Desktop or Claude Code with this version.
 
 ## Tools
 

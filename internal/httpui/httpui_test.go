@@ -1,6 +1,7 @@
 package httpui
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -20,6 +21,80 @@ import (
 	"github.com/ihidzhov/invoice/internal/core"
 	"github.com/ihidzhov/invoice/internal/database"
 )
+
+func TestChatGPTPluginDownload(t *testing.T) {
+	a := newApp(t)
+	a.do(httptest.NewRequest("GET", "/settings/mcp/chatgpt-plugin.zip", nil), http.StatusForbidden)
+	a.signIn()
+	a.setup()
+	a.server.Executable = `C:\Program Files\FastInvoice\fastinvoice.exe`
+	a.server.DataDir = `C:\Users\Test User\Invoices`
+	a.contains("/settings/mcp", "Download ChatGPT plugin")
+	w := a.do(httptest.NewRequest("GET", "/settings/mcp/chatgpt-plugin.zip", nil), http.StatusOK)
+	if got := w.Header().Get("Content-Type"); got != "application/zip" {
+		t.Fatalf("content type = %q", got)
+	}
+	z, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, entry := range z.File {
+		f, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[entry.Name], err = io.ReadAll(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"plugin.json", ".codex-plugin/plugin.json", "mcp.json", ".mcp.json"} {
+		if !json.Valid(files[name]) {
+			t.Fatalf("missing or invalid %s", name)
+		}
+	}
+	for _, name := range []string{"mcp.json", ".mcp.json"} {
+		var config struct {
+			Servers map[string]struct {
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+			} `json:"mcpServers"`
+		}
+		if err := json.Unmarshal(files[name], &config); err != nil {
+			t.Fatal(err)
+		}
+		server := config.Servers["fastinvoice"]
+		if server.Command != a.server.Executable || len(server.Args) != 3 || server.Args[0] != "mcp" || server.Args[1] != "--data-dir" || server.Args[2] != a.server.DataDir {
+			t.Fatalf("%s has incorrect server configuration: %+v", name, server)
+		}
+	}
+	a.server.DataDir = ""
+	w = a.do(httptest.NewRequest("GET", "/settings/mcp/chatgpt-plugin.zip", nil), http.StatusOK)
+	z, err = zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range z.File {
+		if entry.Name == "mcp.json" {
+			f, err := entry.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var config struct {
+				Servers map[string]struct {
+					Args []string `json:"args"`
+				} `json:"mcpServers"`
+			}
+			err = json.NewDecoder(f).Decode(&config)
+			f.Close()
+			if err != nil || len(config.Servers["fastinvoice"].Args) != 1 || config.Servers["fastinvoice"].Args[0] != "mcp" {
+				t.Fatalf("default data folder arguments: %+v, %v", config, err)
+			}
+		}
+	}
+}
 
 const testSecret = "0123456789012345678901234567890123456789"
 

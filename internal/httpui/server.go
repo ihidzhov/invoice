@@ -520,6 +520,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	post("/backup/schedule", s.backupSchedule)
 
 	get("/settings/mcp", s.mcpPage)
+	get("/settings/mcp/chatgpt-plugin.zip", s.chatGPTPlugin)
 	post("/settings/mcp", s.mcpSave)
 	post("/settings/mcp/requests/{id}/{decision}", s.mcpDecide)
 
