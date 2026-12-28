@@ -215,7 +215,7 @@ func (s *Server) mcpClients() []mcpClient {
 	return []mcpClient{
 		{"Claude Desktop", "Open Settings → Developer → Edit Config, add this entry, then quit and restart Claude Desktop. Keep other servers that are already listed.", strings.TrimSpace(config.String()), "https://modelcontextprotocol.io/docs/develop/connect-local-servers"},
 		{"Claude Code", "Run this command in a terminal. Add --scope user before the name to use FastInvoice in every project.", "claude mcp add --transport stdio fastinvoice -- " + command, "https://code.claude.com/docs/en/mcp"},
-		{"ChatGPT Desktop", "Open Settings → MCP servers → Add server, choose STDIO and enter this command. Save and restart. ChatGPT on the web cannot start programs on this computer.", command, "https://learn.chatgpt.com/docs/extend/mcp"},
+		{"ChatGPT Desktop", "Open Settings → MCP servers → Add server. If you do not see MCP servers, open Settings → Plugins, press the add button on the MCP tab and choose Add MCP server. Name it fastinvoice, choose STDIO and copy each line below into its own field. Save, then quit and reopen ChatGPT. ChatGPT on the web cannot start programs on this computer.", "Command to launch: " + s.Executable + "\nArgument: " + strings.Join(args, "\nArgument: "), "https://learn.chatgpt.com/docs/extend/mcp"},
 		{"Other MCP clients", "For a client that starts local stdio servers, use this command. The client must run on this computer.", command, "https://modelcontextprotocol.io/clients"},
 	}
 }

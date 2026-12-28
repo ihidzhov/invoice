@@ -52,7 +52,18 @@ This adds it for the current project. Put `--scope user` before the name to use 
 
 ### ChatGPT Desktop
 
-According to the [OpenAI documentation](https://learn.chatgpt.com/docs/extend/mcp), open **Settings → MCP servers → Add server**, choose **STDIO**, enter the program and the argument `mcp`, then save and restart. ChatGPT on the web cannot start programs on your computer.
+1. Open **Settings → MCP servers → Add server**. If you do not see **MCP servers**, open **Settings → Plugins**, press the add button on the MCP tab and choose **Add MCP server**. ChatGPT can show either layout.
+2. Name it `fastinvoice` and choose **STDIO**.
+3. Enter the full path to the program in **Command to launch**, and `mcp` as a separate argument.
+4. Save, then quit and reopen ChatGPT.
+
+If you have the Codex command line tool, this command does the same, because both use the same settings:
+
+```sh
+codex mcp add fastinvoice -- /path/to/fastinvoice mcp
+```
+
+ChatGPT on the web cannot start programs on your computer. See the [official guide](https://learn.chatgpt.com/docs/extend/mcp).
 
 ### What has been tested
 
