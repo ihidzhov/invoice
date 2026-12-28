@@ -1,7 +1,5 @@
 # Project instructions
 
-Не се съгласявай автоматично с мен. Ако променяш предишната си препоръка, обясни конкретно кой нов факт или пропуснато ограничение налага промяната.
-
 FastInvoice is a local invoicing application: one Go program with SQLite, Go templates and vanilla JavaScript. Read [the architecture](docs/ARCHITECTURE.md) before changing the structure.
 
 - Keep the frontend buildless and offline-capable. Use conventional HTML forms, vanilla JavaScript and locally vendored Tabler assets. See [the frontend guide](docs/FRONTEND.md).
