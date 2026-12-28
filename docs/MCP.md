@@ -64,7 +64,7 @@ Read tools: `get_business_profile`, `list_clients`, `search_clients`, `get_clien
 
 Write tools: `create_client`, `create_product`, `create_invoice_draft`, `update_invoice_draft`, `create_quote_draft`.
 
-There is no tool that issues, voids or deletes documents, records payments, changes settings, restores backups, reads files, or runs SQL or commands. Bank details, private client notes and logos are never returned. Business and client tax IDs are included in the profile and client tools.
+There is no tool that issues, voids or deletes documents, records payments, changes settings, restores backups, reads files, or runs SQL or commands. The tool results exclude bank details, private client notes, and logos. The profile and client tools can return tax IDs, and invoice details can include notes that appear on the document.
 
 ## If it does not connect
 

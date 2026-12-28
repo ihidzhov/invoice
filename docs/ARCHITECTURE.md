@@ -29,7 +29,7 @@ terminal ── internal/app ────┘        │
 
 ## Rules
 
-- **`core` is the only way to change records.** The web interface, MCP and the command line call the same service. Handlers contain no business rules.
+- **`core` owns business operations.** The web interface, MCP, and the command line call shared services. Backup and restore use a dedicated manager to validate and replace workspace data.
 - **Every service method asks `auth.Authorize`.** The context carries an actor with an owner and a channel. MCP actors cannot finalize documents, record payments or change settings, whatever a tool might try.
 - **Totals are calculated on the server.** The live preview in the editor uses the same code as the saved document.
 - **Issued documents are frozen.** They keep a copy of the business and client details. Database triggers refuse later changes.

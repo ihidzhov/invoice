@@ -25,7 +25,7 @@ Restoring replaces **all** current records and settings; it does not merge. Fast
 
 AI & MCP permissions and the backup history belong to the installation and are not replaced.
 
-On a new computer, install FastInvoice, skip the setup and restore the file.
+On a new computer, install FastInvoice and choose **Restore a backup** on the first setup screen. Review the selected file and confirm the replacement.
 
 ## Export and import
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 – unreleased
+## Unreleased (0.2.0)
 
 ### Added
 
@@ -21,8 +21,8 @@
 
 ### Removed
 
-- The browser storage of the preview. Data saved there is not imported.
+- The browser-only storage used by the static preview. The current build creates a new SQLite workspace and does not import preview data.
 
-## 0.1.0
+## Earlier development preview (0.1.0)
 
 - Static preview of the interface
