@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.2.0)
+## 0.2.0
+
+Download the version for your computer from the [FastInvoice website](https://fastinvoicepdf.com/software/#download), which also has installation instructions. The programs are not signed yet, so Windows and macOS can show a warning the first time.
 
 ### Added
 

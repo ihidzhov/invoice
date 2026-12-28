@@ -1,10 +1,10 @@
 # Installation and CLI
 
-FastInvoice runs as a single executable with SQLite and the browser interface built in. You need Go to build it from source. A compiled copy needs no separate database, Node.js, or administrator access.
+FastInvoice runs as a single executable with SQLite and the browser interface built in. Download a compiled copy from the [website](https://fastinvoicepdf.com/software/#download) or [GitHub Releases](https://github.com/ihidzhov/invoice/releases), or build it from source with Go. A compiled copy needs no separate database, Node.js, or administrator access.
 
 ## Build from source
 
-The current version is unreleased. Build it from the repository root with [Go 1.27 or newer](https://go.dev/dl/).
+Build it from the repository root with [Go 1.27 or newer](https://go.dev/dl/).
 
 ```sh
 go build -o fastinvoice ./cmd/fastinvoice
@@ -30,7 +30,7 @@ On Windows, run `.\fastinvoice.exe serve --demo`. FastInvoice creates the sample
 
 ## Install from an archive
 
-If you have a build archive from a trusted source, compare it against the matching entry in `SHA256SUMS`, then unpack it. Move the executable to a permanent location and launch it from that folder as shown above. If you have the executable in your PATH, you can invoke it as `fastinvoice`.
+Download the archive for your system and compare it against the matching entry in `SHA256SUMS`, then unpack it. Move the executable to a permanent location and launch it from that folder as shown above. If you have the executable in your PATH, you can invoke it as `fastinvoice`.
 
 | System | Archive suffix |
 | --- | --- |

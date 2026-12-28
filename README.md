@@ -36,7 +36,9 @@ FastInvoice runs as a single Go executable with a built-in SQLite database. It o
 
 ## Get started
 
-**Build from source.** Prebuilt downloads are not published yet. Install [Go 1.27 or newer](https://go.dev/dl/) and run these commands from the repository root:
+**Download.** Get FastInvoice for Windows, macOS or Linux from the [website](https://fastinvoicepdf.com/software/#download) or [GitHub Releases](https://github.com/ihidzhov/invoice/releases).
+
+**Build from source.** Install [Go 1.27 or newer](https://go.dev/dl/) and run these commands from the repository root:
 
 ```sh
 go build -o fastinvoice ./cmd/fastinvoice
@@ -83,7 +85,7 @@ Database files, backups, and exports are unencrypted. Keep a backup on a separat
 
 ## Roadmap
 
-The current application supports one business and one person per local workspace. The repository has build workflows for Windows, macOS, and Linux. Publication of downloadable archives is pending. Multi-user network access is documented as a [possible future Server Mode](docs/FUTURE-SERVER-MODE.md), with no release date. See the [changelog](CHANGELOG.md) for the changes in the current build.
+The current application supports one business and one person per local workspace. Multi-user network access is documented as a [possible future Server Mode](docs/FUTURE-SERVER-MODE.md), with no release date. See the [changelog](CHANGELOG.md) for the changes in the current build.
 
 ## FAQ
 

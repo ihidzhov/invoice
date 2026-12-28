@@ -30,7 +30,9 @@ scripts/release.sh 0.2.0
 
 `scripts/release.sh` builds archives for Windows AMD64, macOS ARM64 and AMD64, and Linux AMD64 and ARM64, with `SHA256SUMS`, in `dist/`. It needs a Unix shell and `zip`.
 
-The GitHub workflows run the checks on Linux, macOS and Windows and compile all five targets. The release workflow stores the archives as workflow artifacts. It does not publish a release.
+The GitHub workflows run the checks on Linux, macOS and Windows and compile all five targets.
+
+To publish a version, update the first section of `CHANGELOG.md`, which becomes the release notes, and push a tag such as `v0.2.0`. The release workflow tests, builds and publishes the archives as a GitHub release. A tag with a hyphen, such as `v0.2.0-beta.1`, becomes a pre-release. Then update the downloads on the website.
 
 ## Dependencies
 
