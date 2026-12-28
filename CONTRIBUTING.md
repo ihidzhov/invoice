@@ -1,23 +1,30 @@
-# Contributing
+# Contributing to FastInvoice
 
-Open an issue before a large change, so that we can agree on the scope. The [development guide](docs/DEVELOPMENT.md) explains how to run and test the program.
+Try the report or proposal in a [demo workspace](docs/INSTALLATION.md#start-with-sample-records) first. Use fictional records in issues, screenshots, and tests. For a vulnerability, follow the private reporting instructions in [SECURITY.md](SECURITY.md).
 
-## Scope
+## Start with the problem
 
-FastInvoice is a small local invoicing application. These are out of scope: accounting ledgers, payroll, tax filing, automatic tax rates, payment processing, telemetry, and features that need a cloud service.
+- For a bug, describe what you did, what you expected, and what happened. Include the FastInvoice version, operating system, and browser if relevant.
+- For a feature, describe the invoicing task you want to complete and how you handle it today. Open an issue before a substantial change so the scope can be discussed.
 
-## Changes
+FastInvoice focuses on invoicing for a single local workspace. Accounting ledgers, payroll, tax filing, automatic tax rates, payment processing, telemetry, and features that depend on a cloud service are outside the current scope.
 
-- Keep business rules in `internal/core` and calculations in `internal/money`.
-- Use exact integers for money, never floating point.
-- Add a new migration instead of changing an old one.
-- Use plain HTML forms, vanilla JavaScript and the vendored Tabler styles. Do not add a frontend build step or load files from other hosts.
-- Add a dependency only when it clearly saves work, and explain why.
-- Add a test for every fixed defect and every business rule.
-- Update the documentation with the behavior.
+## Make a focused change
 
-## Before you submit
+Follow the [development guide](docs/DEVELOPMENT.md) to build, test, and launch the app.
 
-Run `gofmt -l cmd internal web`, `go vet ./...` and `go test -race ./...`. Use short commit messages such as `fix: reject overpayment`.
+- Keep business rules in `internal/core`, exact money arithmetic in `internal/money`, and permission checks on service methods.
+- Add a new migration when the schema changes. Preserve historical snapshots and amounts on issued documents.
+- Use HTML forms, vanilla JavaScript, and vendored Tabler styles. Keep the frontend buildless and offline-capable.
+- Explain new dependencies. Update relevant documentation and cover defects or changed business rules with a focused test.
+- For UI changes, show the result and note the viewport and theme you checked.
 
-Never commit databases, backups, credentials or real customer data.
+Before opening a pull request, run:
+
+```sh
+gofmt -l cmd internal web
+go vet ./...
+go test -race ./...
+```
+
+Use focused commits with descriptive messages such as `fix: reject overpayment`. Keep databases, backups, logs with secrets, and real customer records out of Git.

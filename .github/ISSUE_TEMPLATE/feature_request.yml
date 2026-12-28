@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose an improvement to a FastInvoice workflow.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Describe the invoicing task and who runs into it.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good outcome look like?
+      description: Describe the behavior you want. An example with fictional data helps.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle it today?
+      description: Include any workaround or alternative worth considering.

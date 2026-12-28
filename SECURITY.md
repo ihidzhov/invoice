@@ -1,34 +1,31 @@
 # Security
 
-## Report a problem
+## Report a vulnerability
 
-Please report vulnerabilities privately through **Security → Report a vulnerability** in the GitHub repository, if it is available there. Otherwise, open an issue that asks for a private contact and leaves out the details. Do not attach real invoices, databases or backups.
+If GitHub’s private vulnerability reporting is enabled, use **Security → Report a vulnerability** in this repository. Otherwise, open an issue asking for a private contact and omit the vulnerability details. Include the version and operating system in your private report, with steps that use fictional data. Keep real invoices, database files, backups, and access credentials out of reports.
 
-## What is protected
+The current source is the reference for reports. There is no published support window.
 
-FastInvoice is made for one person on a computer they trust.
+## Local access
 
-| Threat | Protection |
+FastInvoice is designed for one person on a trusted computer. It listens on `127.0.0.1`. Keep it local, including when you use MCP.
+
+| Area | How FastInvoice handles it |
 | --- | --- |
-| Other devices on the network | The program listens on `127.0.0.1` only |
-| Websites that you visit | One-time connection link, `SameSite=Strict` cookie, CSRF tokens, and checks of origin and host name against DNS rebinding |
-| Harmful text in records | Escaped templates, a strict content security policy, and neutralized formulas in CSV files |
-| Harmful backup files | Size limits, no paths from archives, an exact schema check and full validation before anything changes |
-| Harmful logos | Only decoded PNG, JPEG and WebP images up to 400 KB |
-| AI clients | Off by default, separate permissions for each kind of access, approval of changes, and no tools for finalizing, payments, deletion, files, SQL or commands |
+| Browser session | A short-lived, one-time connection link establishes a session in the browser. Requests have host, origin, and CSRF checks. |
+| User-entered content | Templates escape user input. The content security policy limits browser resources. CSV exports neutralize spreadsheet formulas. |
+| Import and restore | FastInvoice checks file size, schema, integrity, and business data before replacing the workspace. |
+| Logos | Uploads accept decoded PNG, JPEG, and WebP files up to 400 KB. |
+| MCP | Access starts disabled. Separate permissions govern reads and writes, and write confirmation is on by default. Available tools cannot issue documents, record payments, delete records, restore backups, or access the filesystem or shell. |
 
-FastInvoice makes no requests to the internet. It has no telemetry and no update check. Links to websites open only when you click them. Logs contain no session tokens, form contents or MCP arguments.
+FastInvoice has no telemetry, update check, or hosted account. The application serves its own assets. Links to external websites open when you follow them. [Architecture](docs/ARCHITECTURE.md)
 
-## What is not protected
+## Data on your computer
 
-- **The database, backups and exports are not encrypted.** Use disk encryption and a password for your computer.
-- Other programs and administrators under your computer account can read the data folder. It also contains `session.key`, which gives access to the workspace.
-- Browsers share cookies between all ports of `127.0.0.1`. Another local web server that you open in the same browser can receive the FastInvoice cookie. Do not run local servers that you do not trust.
-- An AI client may send what it reads to its provider.
-- Release programs are not signed. Compare the checksum and get them only from a source you trust.
+- The SQLite database, backups, and exports are **unencrypted**. Protect your computer account, use disk encryption when available, and keep exported copies in a private location.
+- Other programs and administrators with access to your computer account can read the data folder. Its `session.key` is sensitive.
+- Browsers share cookies across ports on the same host. Only open local web services you trust in the browser you use for FastInvoice.
+- When you enable MCP, the AI client receives the results of its calls and may send them to its provider. [MCP permissions and client setup](docs/MCP.md)
+- Build archives are unsigned. Verify their published checksum and obtain them from a source you trust.
 
-Do not enter Social Security Numbers. FastInvoice refuses values in that format in the tax ID fields, but it cannot recognize them in notes or other text.
-
-## Supported versions
-
-Only the latest version receives fixes.
+Avoid entering Social Security numbers. FastInvoice rejects values in that format in the tax ID fields. Free-text fields such as notes can still hold sensitive information.

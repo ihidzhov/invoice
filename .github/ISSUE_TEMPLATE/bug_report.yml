@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible problem in FastInvoice.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, use the process in [SECURITY.md](https://github.com/ihidzhov/invoice/blob/main/SECURITY.md).
+        Use fictional records. Do not attach real invoices, databases, backups, or connection links.
+  - type: input
+    id: version
+    attributes:
+      label: FastInvoice version
+      description: Run `fastinvoice version` or enter the commit you built.
+      placeholder: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and browser
+      placeholder: "Example: macOS on Apple silicon, Chrome"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the page, action, and a sample input. Say whether it happens with the demo workspace.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the error message or a screenshot with fictional data, if relevant.
+    validations:
+      required: true
