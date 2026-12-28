@@ -14,6 +14,7 @@ Download the version for your computer from the [FastInvoice website](https://fa
 - Named tax rates, non-taxable lines, taxable shipping and tax-exempt transactions
 - Validated backup and restore, automatic backups, JSON export and import
 - A local MCP server with 18 read tools and 5 write tools, off by default
+- A ChatGPT plugin ZIP to download under **AI & MCP → ChatGPT Desktop**. It is experimental: its import and use in ChatGPT have not been verified, and it depends on your ChatGPT account
 - Commands `serve`, `stop`, `backup`, `mcp`, `version` and `help`
 - Sample records through `serve --demo`
 
