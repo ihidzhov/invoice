@@ -1,6 +1,33 @@
-# Installation and CLI
+# Installation
 
-FastInvoice runs as a single executable with SQLite and the browser interface built in. Download a compiled copy from the [website](https://fastinvoicepdf.com/software/#download) or [GitHub Releases](https://github.com/ihidzhov/invoice/releases), or build it from source with Go. A compiled copy needs no separate database, Node.js, or administrator access.
+## Windows
+
+1. [Download FastInvoice for Windows](https://fastinvoicepdf.com/software/#download).
+2. Open the downloaded file. FastInvoice opens in your browser.
+
+## Mac
+
+1. [Download FastInvoice for Mac](https://fastinvoicepdf.com/software/#download). The same download works on Apple silicon and Intel, with macOS 13 or newer.
+2. Open the ZIP file if your browser has not already done so, and move **FastInvoice** to **Applications**.
+3. Open **FastInvoice**. It opens in your browser.
+
+## Linux
+
+1. [Download FastInvoice for Linux](https://fastinvoicepdf.com/software/#download) and extract the archive.
+2. Run `fastinvoice` from the extracted folder in a terminal. It opens in your browser.
+
+## The first time
+
+The programs are not signed yet, so Windows or macOS shows a warning when you open a downloaded copy for the first time. If you downloaded it from the website above:
+
+- **Windows:** choose **More info**, then **Run anyway**.
+- **Mac:** close the message, open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to FastInvoice.
+
+To open FastInvoice again later, open the same file or app. To close it, open the menu with your business name and choose **Quit FastInvoice**. Closing the browser tab leaves it running.
+
+---
+
+The rest of this page is for advanced use.
 
 ## Build from source
 
@@ -28,19 +55,9 @@ FastInvoice opens a one-time connection link in your browser. On the first run, 
 
 On Windows, run `.\fastinvoice.exe serve --demo`. FastInvoice creates the sample data in a `demo` subdirectory of the selected data folder. The same demo workspace is reused at its next start. To try the app without an automatic browser launch, use `./fastinvoice serve --demo --no-browser` and open the printed link. [Screenshot gallery](SCREENSHOTS.md)
 
-## Install from an archive
+## Release files
 
-Download the archive for your system and compare it against the matching entry in `SHA256SUMS`, then unpack it. Move the executable to a permanent location and launch it from that folder as shown above. If you have the executable in your PATH, you can invoke it as `fastinvoice`.
-
-| System | Archive suffix |
-| --- | --- |
-| Windows, Intel or AMD 64-bit | `windows-amd64.zip` |
-| Mac with Apple silicon | `darwin-arm64.tar.gz` |
-| Mac with an Intel processor | `darwin-amd64.tar.gz` |
-| Linux, Intel or AMD 64-bit | `linux-amd64.tar.gz` |
-| Linux, ARM 64-bit | `linux-arm64.tar.gz` |
-
-The repository’s build script generates these archives and their checksums. Builds are unsigned. Confirm the source and checksum before opening a file if your operating system warns you. See the [development guide](DEVELOPMENT.md#build) for the build workflow.
+Each [GitHub release](https://github.com/ihidzhov/invoice/releases) has `SHA256SUMS` with the checksum of every file. The program inside the Mac app is `FastInvoice.app/Contents/MacOS/fastinvoice`; use this path for the commands below. The Windows program has no console window, so it does not print text in PowerShell.
 
 ## Where your data lives
 

@@ -2,6 +2,7 @@
 /fastinvoice
 /fastinvoice.exe
 /dist/
+*.syso
 
 # Local data and backups never belong in the repository
 *.db

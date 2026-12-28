@@ -1,6 +1,6 @@
 name: Release build
 
-# A version tag builds the archives and publishes them as a GitHub release.
+# A version tag builds the downloads and publishes them as a GitHub release.
 # A tag with a hyphen, such as v0.2.0-beta.1, becomes a pre-release.
 # A manual run only stores the archives as a workflow artifact.
 on:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -35,9 +35,34 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Opens the Windows program without arguments, as a double-click does.
+  windows:
+    needs: build
+    runs-on: windows-latest
+    env:
+      FASTINVOICE_DATA_DIR: ${{ github.workspace }}\data
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fastinvoice-release
+          path: dist
+      - name: Start, start again and stop
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $program = (Get-ChildItem dist/*.exe).FullName
+          $first = Start-Process $program -PassThru
+          for ($i = 0; $i -lt 30 -and -not (Test-Path data/instance.json); $i++) { Start-Sleep 1 }
+          $status = (Invoke-WebRequest http://127.0.0.1:8740/ -SkipHttpErrorCheck).StatusCode
+          if ($status -ne 403) { throw "unexpected answer: $status" }
+          $second = Start-Process $program -PassThru
+          if (-not $second.WaitForExit(20000)) { throw "the second start did not hand over" }
+          Start-Process $program stop -Wait
+          if (-not $first.WaitForExit(20000)) { throw "the program did not stop" }
+
   publish:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

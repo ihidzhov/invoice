@@ -42,8 +42,19 @@ Options for every command:
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+	executable, _ := os.Executable()
+	clicked := fromIcon(executable, os.Args[1:])
+	var err error
+	if clicked && inAppBundle(executable) {
+		err = detach(executable)
+	} else {
+		err = run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "fastinvoice:", err)
+		if clicked || os.Getenv(iconEnv) != "" {
+			showError(err.Error())
+		}
 		cancel()
 		os.Exit(1)
 	}

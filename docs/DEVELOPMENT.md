@@ -28,7 +28,7 @@ go build -o fastinvoice ./cmd/fastinvoice
 scripts/release.sh 0.2.0
 ```
 
-`scripts/release.sh` builds archives for Windows AMD64, macOS ARM64 and AMD64, and Linux AMD64 and ARM64, with `SHA256SUMS`, in `dist/`. It needs a Unix shell and `zip`.
+`scripts/release.sh` builds the downloads and `SHA256SUMS` in `dist/`. It needs a Mac. Mac users get `FastInvoice.app` for both processors, Windows users one program without a console window, and Linux users an archive for AMD64 or ARM64. The Mac app starts the server as a separate process, so that every click opens the browser. Start errors appear in a dialog. The Mac app has only an ad-hoc signature.
 
 The GitHub workflows run the checks on Linux, macOS and Windows and compile all five targets.
 

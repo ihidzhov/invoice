@@ -6,6 +6,7 @@ Download the version for your computer from the [FastInvoice website](https://fa
 
 ### Added
 
+- Start with a click: a Mac app for Apple silicon and Intel, and a Windows program without a console window
 - A Go program with an embedded SQLite database that replaces the browser-only preview
 - Server-side clients, products, invoices, quotes, receipts, credit notes, payments with reversal, expenses, dashboard and reports
 - Direct PDF download in five templates
