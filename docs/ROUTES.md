@@ -1,26 +1,30 @@
-# Route mapping
+# Routes
 
-Static preview URLs are regular links. The Go column proposes canonical handler routes. A typical state-changing action can use a form POST followed by a redirect.
+All routes need a connected browser, except static files, `/session` and the signed control requests. Forms use POST and then redirect. Every POST needs the CSRF token.
 
-| Area | Static preview | Proposed Go routes |
-| --- | --- | --- |
-| Dashboard | `index.html` | `GET /` |
-| Invoices | `invoices.html` | `GET /invoices`, `GET /invoices/{id}`, `GET /invoices/new`, `GET /invoices/{id}/edit` |
-| Quotes | `quotes.html` | Same pattern under `/quotes` |
-| Receipts | `receipts.html` | List, detail, new and preview under `/receipts` |
-| Credit notes | `credits.html` | List, detail, new, draft edit and preview under `/credit-notes` |
-| Clients | `clients.html` | List, detail, new and edit under `/clients` |
-| Products and services | `products.html` | List, detail, new and edit under `/products` |
-| Payments | `payments.html` | List, detail and new under `/payments` |
-| Expenses | `expenses.html` | List, detail, new and edit under `/expenses` |
-| Reports | `reports.html` | `GET /reports`, `GET /reports.csv` |
-| Settings | `settings.html?section=business` | `GET /settings/{section}` and `POST /settings/{section}` |
-| Backup | `backup.html` | `GET /backup`, `POST /backups`, `GET /backups/{id}/download`, `POST /backups/restore`, `GET /data/export`, `POST /data/import` |
-| MCP | `mcp.html` | `GET /settings/mcp`, `POST /settings/mcp`, a read-only activity route |
-| Setup | `setup.html` | `GET /setup`, `POST /setup` |
+`{documents}` is `invoices`, `quotes`, `credit-notes` or `receipts`. `{records}` is `clients`, `products`, `payments` or `expenses`.
 
-Preview records use `?id=...` for detail and `&view=edit|preview|print` for operations that display a page. New forms use `?view=new`. Optional prefills are `client` for invoices, `invoice` for payments and credit notes, and `payment` for receipts. Client detail tab names are `overview`, `invoices`, `quotes`, `payments`, `balances`, and `activity`.
+| Area | Routes |
+| --- | --- |
+| Dashboard and search | `GET /`, `GET /search?q=` |
+| Documents | `GET /{documents}`, `/{documents}/new`, `/{documents}/{id}`, `/{documents}/{id}/edit`, `/{documents}/export.csv` |
+| Document output | `GET /{documents}/{id}/preview`, `/print`, `/pdf`, each with optional `template` and `paper` |
+| Save a document | `POST /{documents}`, `POST /{documents}/{id}` |
+| Calculate without saving | `POST /{documents}/live` |
+| Change the state | `POST /{documents}/{id}/{action}`: `issue`, `send`, `accept`, `reject`, `void`, `delete`, `duplicate`, `convert` |
+| Credit note lines | `GET /credit-notes/lines?invoice=` |
+| Records | `GET /{records}`, `/{records}/new`, `/{records}/{id}`, `/{records}/{id}/edit`, `/{records}/export.csv`; `POST /{records}`, `POST /{records}/{id}` |
+| Archive | `POST /clients/{id}/archive`, `/restore`; the same for products |
+| Reverse a payment | `POST /payments/{id}/reverse` |
+| Reports | `GET /reports`, `GET /reports.csv` |
+| Settings | `GET` and `POST /settings/{section}`, `GET /settings/appearance/preview`, `POST /theme` |
+| Setup | `GET` and `POST /setup` |
+| Backup | `GET /backup`, `POST /backups`, `GET /backups/{id}/download`, `GET /data/export`, `POST /backup/inspect`, `/backup/restore`, `/backup/schedule` |
+| MCP | `GET` and `POST /settings/mcp`, `POST /settings/mcp/requests/{id}/approve` or `/reject` |
+| Logos | `POST /logos`, `GET /assets/{id}` |
+| Session | `GET /session?token=`, `POST /quit` |
+| Second start and `stop` | `POST /-/control/launch`, `POST /-/control/stop`, signed with the session key |
 
-Use `q`, `client`, `state`, `from`, `to`, `currency`, `sort`, `direction` and `page` where applicable. Client and catalog lists add `activity` and `kind`. Expenses add `category`, payments add `method`, and reports select a `report`. The current table controls run in the browser.
+Receipts are created from a payment and cannot be edited. Payments cannot be edited; reverse them instead.
 
-Suggested write endpoints are `POST /{resource}` for creation, `POST /{resource}/{id}` for edits and `POST /{resource}/{id}/{action}` for state transitions. Use dedicated preview and print GET routes sharing document markup. Scope exports to the selected rows or the full filtered result, and include currency in monetary exports.
+Addresses of the former static preview, such as `/invoices.html`, redirect to the new pages.
