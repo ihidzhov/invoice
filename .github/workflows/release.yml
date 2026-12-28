@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel machines are free sooner; the script builds for both processors.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
