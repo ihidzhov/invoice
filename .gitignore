@@ -1,0 +1,18 @@
+# Build output
+/fastinvoice
+/fastinvoice.exe
+/dist/
+
+# Local data and backups never belong in the repository
+*.db
+*.db-shm
+*.db-wal
+/data/
+*.fastinvoice.zip
+
+# Test and OS artifacts
+*.test
+*.out
+coverage.*
+.DS_Store
+Thumbs.db
