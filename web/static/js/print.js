@@ -22,8 +22,22 @@ export function summaryMarkup(db, doc, type, totals) {
   return `<dl class="document-summary">${summaryRows(db, doc, type, totals).map(([label, amount, css]) =>
     `<div class="${css || ''}"><dt>${esc(label)}</dt><dd>${formatted(amount, doc.currency)}</dd></div>`).join('')}</dl>`;
 }
-const safeLogo = value => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value || '') ? value : '';
+export const safeLogo = value => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value || '') ? value : '';
 const party = (name, values) => `<b>${esc(name)}</b>${values.filter(Boolean).map(value => '<span>' + esc(value) + '</span>').join('')}`;
+function splitDescription(value) {
+  const chunks = [];
+  let remaining = value;
+  let limit = 430;
+  while (remaining.length > limit) {
+    const whitespace = remaining.slice(0, limit + 1).search(/\s+\S*$/);
+    const boundary = whitespace > limit * .6 ? whitespace : limit;
+    chunks.push(remaining.slice(0, boundary));
+    remaining = remaining.slice(boundary).trimStart();
+    limit = 560;
+  }
+  chunks.push(remaining);
+  return chunks;
+}
 const note = (label, value) => value ? `<div class="paper-note"><h3>${esc(label)}</h3><div>${esc(value)}</div></div>` : '';
 export function paper(db, doc, type) {
   const headings = { invoices: 'Invoice', quotes: 'Quote', receipts: 'Receipt', credits: 'Credit note' };
@@ -49,21 +63,24 @@ export function paper(db, doc, type) {
         ${doc.po ? '<div><dt>PO number</dt><dd>' + esc(doc.po) + '</dd></div>' : ''}
         <div><dt>Currency</dt><dd>${esc(currency)}</dd></div></dl>
     </div>
-    ${type === 'receipts' ? `<dl class="document-summary receipt-summary"><div><dt>Payment method</dt><dd>${esc(doc.method || payment?.method || '')}</dd></div>
-      ${payment?.reference ? '<div><dt>Reference</dt><dd>' + esc(payment.reference) + '</dd></div>' : ''}
-      <div class="sum-balance"><dt>Amount received</dt><dd>${formatted(doc.amount, currency)}</dd></div></dl>` :
-      `<table class="paper-items"><thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Disc.</th><th scope="col">Tax</th><th scope="col">Amount</th></tr></thead><tbody>
+    ${type === 'receipts' ? '' : `<table class="paper-items"><thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Disc.</th><th scope="col">Tax</th><th scope="col">Amount</th></tr></thead><tbody>
       ${doc.items.map((item, index) => {
         const description = String(item.description || '').replace(/\r/g, '').split('\n');
         const product = item.productName || '';
-        const chunks = description.flatMap(line => line.match(/[\s\S]{1,850}/gu) || ['']);
+        const chunks = description.flatMap(splitDescription);
         return `<tr><td>${product && product !== description[0] ? '<b>' + esc(product) + '</b><br>' : ''}${esc(chunks[0])}</td><td>${esc(item.quantity)} ${esc(item.unit)}</td>
           <td>${esc(money(Number(item.price), currency))}</td><td>${item.discount ? esc(item.discount) + '%' : '—'}</td>
           <td>${esc(item.tax || 0)}%</td><td>${formatted(total.lines[index].total, currency)}</td></tr>` +
           chunks.slice(1).map(text => `<tr class="paper-continuation"><td colspan="6">${esc(text)}</td></tr>`).join('');
-      }).join('')}</tbody></table>${summaryMarkup(db, doc, type, total)}`}
-    <footer class="paper-notes">${note('Notes', doc.notes)}${note('Terms and conditions', doc.conditions)}
-      ${type !== 'receipts' && type !== 'credits' ? note('Payment instructions', doc.instructions) + note('Bank details', doc.bank) : ''}</footer>
+      }).join('')}</tbody></table>`}
+    <footer class="paper-closing">
+      ${type === 'receipts' ? `<dl class="document-summary receipt-summary"><div><dt>Payment method</dt><dd>${esc(doc.method || payment?.method || '')}</dd></div>
+        ${payment?.reference ? '<div><dt>Reference</dt><dd>' + esc(payment.reference) + '</dd></div>' : ''}
+        <div class="sum-balance"><dt>Amount received</dt><dd>${formatted(doc.amount, currency)}</dd></div></dl>` :
+        summaryMarkup(db, doc, type, total)}
+      <div class="paper-notes">${note('Notes', doc.notes)}${note('Terms and conditions', doc.conditions)}
+        ${type !== 'receipts' && type !== 'credits' ? note('Payment instructions', doc.instructions) + note('Bank details', doc.bank) : ''}</div>
+    </footer>
   </article>`;
 }
 export function setPrintSize(size) {

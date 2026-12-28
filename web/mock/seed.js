@@ -48,17 +48,23 @@ export function sampleWorkspace() {
     return { ...invoice, id: 'R' + (index + 1), number: 'REC-000' + (index + 1), state: 'issued', date: payment.date,
       paymentId: payment.id, invoiceId: invoice.id, shipping: 0, items: [], amount: payment.amount };
   });
+  const credits = [7, 14, 31].map((index, count) => {
+    const invoice = invoices[index];
+    return { ...invoice, id: 'CN' + (count + 1), number: 'CN-000' + (count + 1), invoiceId: invoice.id,
+      state: count === 2 ? 'draft' : 'issued', date: addDays(invoice.date, 7), shipping: 0,
+      notes: 'Adjustment for a reduction in project scope.', items: invoice.items.map(item => ({ ...item, quantity: 1 })) };
+  });
   const expenses = Array.from({ length: 20 }, (_, index) => ({ id: 'E' + (index + 1),
     category: ['Software', 'Office', 'Travel', 'Contractors', 'Marketing'][index % 5],
     vendor: ['Studio Tools', 'Market Street Supply', 'Regional Transit', 'Common Type', 'Publish Works'][index % 5],
     date: addDays(today(), -index * 5 - 1), amount: 3500 + index * 2144, tax: index % 3 === 1 ? 425 : 0,
     currency: index % 6 === 5 ? 'EUR' : 'USD', notes: '' }));
-  return { version: 1, clients, products, invoices, quotes, receipts, credits: [], payments, expenses, backups: [],
+  return { version: 1, clients, products, invoices, quotes, receipts, credits, payments, expenses, backups: [],
     settings: { business, currency: 'USD', template: 'Modern', paper: 'A4', theme: 'light', locale: 'en-US', dateFormat: 'medium',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, accent: '#2065df', documentAccent: '#174d9b',
       taxMode: 'exclusive', taxes: [{ name: 'Sales tax', rate: 8.25 }], methods: ['Bank transfer', 'Card', 'Cash', 'Check'],
       terms: 30, notes: 'Thank you for your business.', conditions: '', instructions: 'Please include the document number with your payment.',
       bank: '', numberFormat: '{prefix}-{number}', sequences: { invoices: { prefix: 'INV', next: 151 }, quotes: { prefix: 'QUO', next: 16 },
-        receipts: { prefix: 'REC', next: 6 }, credits: { prefix: 'CN', next: 1 } }, backupFrequency: 'manual',
+        receipts: { prefix: 'REC', next: 6 }, credits: { prefix: 'CN', next: 4 } }, backupFrequency: 'manual',
       mcp: { enabled: false, read: true, write: false, confirm: true }, setup: false, demo: true } };
 }

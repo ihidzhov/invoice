@@ -1,4 +1,4 @@
-import { addDays, balance, calculate, clientName, credited, currencies, major, paid, posted, status, today } from './domain.js';
+import { addDays, balance, calculate, clientName, major, paid, posted, status, today } from './domain.js';
 import { $, action, badge, csv, currencyOptions, date, empty, esc, heading, icon, link, money, option, panel, url } from './ui.js';
 
 const invoiceLink = doc => `<a class="record-link" href="${url('invoices', { id: doc.id })}">${esc(doc.number)}</a>`;
@@ -32,7 +32,9 @@ function trend(months, first, second, currency) {
   const peak = Math.max(100, ...first, ...second);
   const magnitude = 10 ** Math.floor(Math.log10(peak));
   const top = Math.ceil(peak / magnitude) * magnitude;
-  const w = 684, h = 228, left = 64, right = 18, floor = 195, ceil = 16;
+  const compact = matchMedia('(max-width: 520px)').matches;
+  const w = compact ? 410 : 684, h = compact ? 188 : 228;
+  const left = compact ? 48 : 64, right = 18, floor = h - 33, ceil = 16;
   const labels = months.map(month => month.toLocaleDateString('en', { month: 'short', timeZone: 'UTC' }));
   const x = index => left + (w - left - right) * (index + .5) / labels.length;
   const y = value => floor - (floor - ceil) * value / top;
@@ -45,8 +47,10 @@ function trend(months, first, second, currency) {
     ${Array.from({ length: 5 }, (_, i) => { const value = top * i / 4; return `<line x1="${left}" y1="${y(value)}" x2="${w - right}" y2="${y(value)}" class="chart-grid"/><text x="${left - 10}" y="${y(value) + 4}" text-anchor="end">${short.format(major(value, currency))}</text>`; }).join('')}
     <path d="${path(first)} L${x(labels.length - 1)},${floor} L${x(0)},${floor} Z" class="chart-area"/>
     <path d="${path(first)}" class="chart-line"/><path d="${path(second)}" class="chart-line chart-expense"/>
-    ${first.map((value, i) => `<circle cx="${x(i)}" cy="${y(value)}" r="3.6" class="chart-point"><title>${labels[i]} · ${esc(format(value, currency))}</title></circle>`).join('')}
-    ${labels.map((label, index) => `<text x="${x(index)}" y="218" text-anchor="middle">${label}</text>`).join('')}</svg>
+    ${labels.length === 1 ? `<rect x="${x(0) - 24}" y="${y(first[0])}" width="20" height="${floor - y(first[0])}" rx="2" fill="var(--fi-primary)"/>
+      <rect x="${x(0) + 4}" y="${y(second[0])}" width="20" height="${floor - y(second[0])}" rx="2" fill="#8c75cc"/>` : ''}
+    ${first.map((value, i) => labels.length === 1 ? '' : `<circle cx="${x(i)}" cy="${y(value)}" r="3.6" class="chart-point"><title>${labels[i]} · ${esc(format(value, currency))}</title></circle>`).join('')}
+    ${labels.map((label, index) => `<text x="${x(index)}" y="${h - 10}" text-anchor="middle">${label}</text>`).join('')}</svg>
     <figcaption class="chart-legend"><span><i></i>Payments received</span><span><i></i>Expenses</span></figcaption></figure>`;
 }
 const metric = (label, amount, hint, glyph, theme) => `<section class="card metric"><div class="metric-heading"><h2>${esc(label)}</h2>
@@ -116,6 +120,7 @@ export function dashboard(main, db) {
     </div>${db.settings.setup ? '' : '<div class="workspace-note">' + icon('building') + ' <span>Using sample records. Set up your own business when you are ready.</span>' + link('Set up business', 'setup.html') + '</div>'}`;
   }
   header.onchange = custom.onchange = render;
+  matchMedia('(max-width: 520px)').addEventListener('change', render);
   render();
 }
 

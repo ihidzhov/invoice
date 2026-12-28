@@ -1,17 +1,25 @@
 export const currencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'JPY'];
 export const templates = ['Classic', 'Modern', 'Minimal', 'Corporate', 'Compact'];
 export const types = { invoices: 'Invoice', quotes: 'Quote', receipts: 'Receipt', credits: 'Credit note' };
-export const today = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
+let businessTimezone;
+export function setBusinessTimezone(value) {
+  businessTimezone = value;
+}
+export const today = () => new Intl.DateTimeFormat('sv-SE', {
+  timeZone: businessTimezone, year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date());
 export function addDays(date, days) {
   const result = new Date(date + 'T12:00:00Z');
   result.setUTCDate(result.getUTCDate() + Number(days));
   return result.toISOString().slice(0, 10);
 }
 export const precision = currency => new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
-export const minor = (value, currency) => Math.round((Number(value) + Number.EPSILON) * 10 ** precision(currency));
+export function minor(value, currency) {
+  const scale = 10 ** precision(currency);
+  const number = Number(value);
+  const rounded = Math.round((Math.abs(number) + Math.abs(number) * Number.EPSILON) * scale);
+  return number < 0 ? -rounded : rounded;
+}
 export const major = (value, currency) => value / 10 ** precision(currency);
 export function calculate(doc) {
   const currency = doc.currency;

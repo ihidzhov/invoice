@@ -1,6 +1,6 @@
 import { update } from '../../mock/store.js';
-import { addDays, blankItem, calculate, clientName, credited, major, newDoc, nextNumber, posted, today, types } from './domain.js';
-import { paper, summaryMarkup } from './print.js';
+import { addDays, blankItem, calculate, clientName, major, newDoc, nextNumber, posted, today, types } from './domain.js';
+import { paper, safeLogo, summaryMarkup } from './print.js';
 import { $, $$, action, confirm, currencyOptions, dialog, esc, field, heading, icon, link, option, panel, templateOptions, url } from './ui.js';
 
 export function transition(page, id, message) {
@@ -19,7 +19,7 @@ export function assertCredit(db, doc) {
   if (calculate(doc).total > creditLimit(db, original, doc.id)) throw new Error('The adjustment exceeds the amount available to credit.');
 }
 export function assertDocument(db, type, doc) {
-  if (type !== 'receipts' && !doc.clientId) throw new Error('Select a client from the suggestions.');
+  if (type !== 'receipts' && !db.clients.some(client => client.id === doc.clientId)) throw new Error('Select a client from the suggestions.');
   if (type !== 'receipts' && (!doc.items.length || doc.items.some(item => !item.description.trim()))) throw new Error('Enter a description for every line item.');
   if ((type === 'invoices' || type === 'quotes') && doc.due < doc.date) throw new Error('The due or expiration date must be on or after the document date.');
   if (doc.number && db[type].some(row => row.number.toLowerCase() === doc.number.toLowerCase() && row.id !== doc.id)) throw new Error('This document number is already in use.');
@@ -112,10 +112,10 @@ export function editor(main, db, type, params, existing) {
           options: option([['', 'Choose an issued invoice'], ...originals.map(row => [row.id, row.number + ' · ' + clientName(row.client)])], doc.invoiceId) }) +
           '<div class="field"><label class="form-label">Adjustment</label><div class="d-flex gap-2 flex-wrap">' +
           action('Use full invoice', 'credit-full') + action('Start with editable lines', 'credit-partial') + '</div></div></div>') : ''}
-        ${panel('Document details', `<div class="card-body"><div class="business-strip">${icon('building')}<div><strong>${esc(business.name || 'My business')}</strong>
+        ${panel('Document details', `<div class="card-body"><div class="business-strip">${safeLogo(business.logo) ? '<img class="business-logo" alt="Business logo" src="' + esc(safeLogo(business.logo)) + '">' : icon('building')}<div><strong>${esc(business.name || 'My business')}</strong>
           <small>${esc(business.email || 'Business profile')}${business.address ? ' · ' + esc(business.address.split('\n')[0]) : ''}</small></div>
           <a href="settings.html" class="ms-auto">Business profile</a></div>
-          <div class="form-grid">
+          <div class="form-grid document-fields">
             ${isCredit ? '' : '<div class="field"><label class="form-label" for="clientSearch">Client</label><div class="input-group"><input class="form-control" id="clientSearch" name="clientSearch" list="client-options" autocomplete="off" placeholder="Search clients…" required><button class="btn btn-outline-secondary" type="button" id="new-client" aria-label="Create client">' + icon('plus') + '</button></div><datalist id="client-options"></datalist><input type="hidden" name="clientId"></div>'}
             ${field('number', (isQuote ? 'Quote' : isCredit ? 'Credit note' : 'Invoice') + ' number', doc.number, { attrs: { placeholder: 'Assigned when first saved', maxlength: 60 } })}
             ${field('date', 'Issue date', doc.date, { type: 'date', required: true })}
@@ -227,7 +227,7 @@ export function editor(main, db, type, params, existing) {
     $('#credit-partial').onclick = () => { dirty = true; chooseOriginal('partial'); };
   } else {
     showClients(doc.clientId);
-    $('#new-client').onclick = () => createClientModal(db, client => { showClients(client.id); applyClient(client); dirty = true; renderItems(); updatePreview(); });
+    $('#new-client').onclick = () => createClientModal(db, client => { showClients(client.id); applyClient(client); dirty = true; read(); renderItems(); refresh(); });
   }
   renderItems(); refresh();
   form.addEventListener('input', event => {

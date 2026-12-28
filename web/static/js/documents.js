@@ -72,12 +72,13 @@ function details(main, db, type, doc) {
   const isReceipt = type === 'receipts';
   const isCredit = type === 'credits';
   const preview = url(type, { id: doc.id, view: 'preview' });
+  const print = url(type, { id: doc.id, view: 'print' });
   const invoice = db.invoices.find(row => row.id === doc.invoiceId);
   const relatedPayments = isInvoice ? db.payments.filter(row => row.invoiceId === doc.id) : [];
   const relatedCredits = isInvoice ? db.credits.filter(row => row.invoiceId === doc.id) : [];
   const clientHref = url('clients', { id: doc.clientId });
   let actions = link('Preview', preview, 'outline-secondary', 'file-description') +
-    link('Print', url(type, { id: doc.id, view: 'print' }), 'outline-secondary', 'printer');
+    link('Print', print, 'outline-secondary', 'printer');
   if (isDraft) actions += link('Edit draft', url(type, { id: doc.id, view: 'edit' }), 'primary');
   else if (isInvoice && posted(doc) && balance(db, doc) > 0) actions += link('Record payment', url('payments', { view: 'new', invoice: doc.id }), 'primary', 'plus');
   const businessActions = [];
@@ -110,7 +111,7 @@ function details(main, db, type, doc) {
       empty('No payments or credits yet', 'Recorded adjustments appear here.')) : ''}</div>
     <div class="stack">${panel(isReceipt ? 'Amount received' : 'Totals', '<div class="card-body">' + (isReceipt ?
       '<strong class="metric-value">' + esc(amount(doc, doc.amount)) + '</strong>' : summaryMarkup(db, doc, type)) + '</div>')}
-    ${panel('Document actions', '<div class="card-body document-action-list">' + link('Download PDF', preview, 'outline-secondary', 'download') +
+    ${panel('Document actions', '<div class="card-body document-action-list">' + link('Download PDF', print, 'outline-secondary', 'download') +
       businessActions.join('') + '<p class="form-hint mb-0">For a PDF, choose Save as PDF in the browser print dialog.</p></div>')}</div></div>`;
   function change(id, newState, label, check, destructive = false) {
     $(id)?.addEventListener('click', () => confirm(label + '?', label === 'Mark as sent' ?
@@ -187,7 +188,7 @@ function preview(main, db, type, doc, printView) {
   toolbar.onchange = render;
   $('#print-document').onclick = () => window.print();
   render();
-  if (printView) requestAnimationFrame(() => { $('#print-document').focus(); });
+  if (printView) requestAnimationFrame(() => { $('#print-document').focus(); window.print(); });
 }
 export function documents(main, db, type, params) {
   const id = params.get('id');

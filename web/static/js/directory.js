@@ -1,5 +1,5 @@
 import { update } from '../../mock/store.js';
-import { balance, calculate, clientName, major, minor, posted, status, today } from './domain.js';
+import { balance, calculate, clientName, major, minor, posted, today } from './domain.js';
 import { transition } from './editor.js';
 import { $, badge, clientOptions, confirm, currencyOptions, date, detailGrid, empty, esc, field, heading, icon, link, money, option, panel, recordsTable, url } from './ui.js';
 

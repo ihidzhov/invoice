@@ -88,3 +88,13 @@
   .report-page .card, .report-page .table { background: white !important; color: #17243a !important; box-shadow: none; }
   .report-page .table-responsive { overflow: visible; }
 }
+@media print {
+  .paper-items td { padding-block: 6px; }
+  .template-compact .paper-items td { padding-block: 4px; }
+  .paper-notes { display: block; }
+  .paper-note + .paper-note { margin-top: 9px; }
+}
+@media print {
+  html[data-bs-theme] { --fi-bg: #f5f7fb; --fi-ink: #17243a; --fi-muted: #526179; --fi-line: #d7dce5; }
+  .paper-closing { break-inside: avoid; }
+}

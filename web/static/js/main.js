@@ -1,5 +1,5 @@
 import { load, update } from '../../mock/store.js';
-import { clientName, types } from './domain.js';
+import { clientName, setBusinessTimezone, types } from './domain.js';
 import { $, $$, action, dialog, empty, esc, heading, icon, link, setPreferences, toast, url } from './ui.js';
 
 const groups = {
@@ -51,6 +51,7 @@ function shell() {
   function navigation(open) {
     workspace.classList.toggle('mobile-open', mq.matches && open);
     $('#sidebar').inert = mq.matches && !open;
+    $('.workspace-main').inert = mq.matches && open;
     toggle.setAttribute('aria-expanded', String(open));
   }
   workspace.classList.toggle('rail', localStorage.getItem('fastinvoice.rail') === 'true');
@@ -58,7 +59,10 @@ function shell() {
   reset();
   mq.addEventListener('change', reset);
   toggle.onclick = () => {
-    if (mq.matches) navigation(!workspace.classList.contains('mobile-open'));
+    if (mq.matches) {
+      navigation(!workspace.classList.contains('mobile-open'));
+      if (workspace.classList.contains('mobile-open')) $('.side-link.active, .brand', $('#sidebar')).focus();
+    }
     else { workspace.classList.toggle('rail'); localStorage.setItem('fastinvoice.rail', workspace.classList.contains('rail')); reset(); }
   };
   scrim.onclick = () => { navigation(false); toggle.focus(); };
@@ -108,6 +112,7 @@ async function boot() {
   try {
     db = load();
     setPreferences(db.settings);
+    setBusinessTimezone(db.settings.timezone);
     shell();
     const params = new URLSearchParams(location.search);
     if (page === 'index' || page === 'reports') {
