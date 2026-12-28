@@ -298,3 +298,40 @@ func TestBackupNeedsPermission(t *testing.T) {
 		t.Errorf("restore through MCP: %v", err)
 	}
 }
+
+func TestRestoresBackupOfVersion1(t *testing.T) {
+	w, dir := open(t), t.TempDir()
+	snapshot, archive := filepath.Join(dir, "old.db"), filepath.Join(dir, "old.zip")
+	old, err := database.OpenScratch(snapshot)
+	check(t, err)
+	check(t, database.Migrate(w.ctx, old, 1))
+	for _, statement := range []string{
+		"INSERT INTO owners VALUES ('o', 'Local', '2026-01-01T00:00:00Z')",
+		"INSERT INTO business_profiles (owner_id, name, address, updated_at) VALUES ('o', 'Old Studio', 'Street 1', '2026-01-01T00:00:00Z')",
+		"INSERT INTO clients (id, owner_id, type, name, country, currency, terms, created_at, updated_at) VALUES ('c', 'o', 'individual', 'Ann', 'Canada', 'CAD', 14, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+		"PRAGMA wal_checkpoint(TRUNCATE)",
+	} {
+		_, err := old.Exec(statement)
+		check(t, err)
+	}
+	check(t, old.Close())
+	hash, err := hashFile(snapshot)
+	check(t, err)
+	check(t, pack(archive, snapshot, manifest{backupFormat, formatVersion, "0.2.0", 1, "2026-01-01T00:00:00Z", hash}))
+	file, err := os.Open(archive)
+	check(t, err)
+	defer file.Close()
+	candidate, err := w.Inspect(w.ctx, "old.zip", file)
+	check(t, err)
+	_, err = w.Restore(w.ctx, candidate.ID)
+	check(t, err)
+	ctx, err := w.LocalContext(context.Background(), auth.Web)
+	check(t, err)
+	list, err := w.Clients(ctx, core.Filter{})
+	check(t, err)
+	settings, err := w.Settings(ctx)
+	check(t, err)
+	if list.Total != 1 || list.Rows[0].BillingAddress.Country != "Canada" || settings.Business.Address.Line1 != "Street 1" || settings.Paper != "A4" {
+		t.Errorf("restored %+v, %+v", list.Rows, settings.Business)
+	}
+}
