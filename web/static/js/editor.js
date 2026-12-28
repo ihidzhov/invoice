@@ -50,7 +50,7 @@ function renumber() {
     $$('[name], [id], [for]', row).forEach(element => {
       for (const attribute of ['name', 'id', 'for']) {
         const value = element.getAttribute(attribute);
-        if (value) element.setAttribute(attribute, value.replace(/^item_[^_]+(?:__)?_(?=[a-zA-Z]+$)/, `item_${index}_`));
+        if (value) element.setAttribute(attribute, value.replace(/^item_.+_/, `item_${index}_`));
       }
     });
     $$('[aria-label]', row).forEach(element => element.setAttribute('aria-label', element.getAttribute('aria-label').replace(/item \S+/, 'item ' + (index + 1))));
